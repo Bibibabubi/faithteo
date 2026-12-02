@@ -791,7 +791,7 @@ function ownerActions.ban(player, _, targetName, reason)
 	if target and Config.IsOwner(target) then
 		return false, "You can't ban an owner."
 	end
-	Admin.Ban(userId, targetName, player.Name)
+	Admin.Ban(userId, if target then target.Name else targetName, player.Name)
 	if target then
 		target:Kick("You are banned from this game." .. (if typeof(reason) == "string" and reason ~= "" then " Reason: " .. reason else ""))
 	end
@@ -802,11 +802,15 @@ function ownerActions.unban(_, _, targetName)
 	if typeof(targetName) ~= "string" or targetName == "" then
 		return false, "Type a name first."
 	end
-	local ok, userId = pcall(function()
-		return Players:GetUserIdFromNameAsync(targetName)
-	end)
-	if not ok then
-		return false, "Couldn't find a Roblox player with that name."
+	local userId = Admin.FindTestBan(targetName) -- a Studio test player?
+	if not userId then
+		local ok, id = pcall(function()
+			return Players:GetUserIdFromNameAsync(targetName)
+		end)
+		if not ok then
+			return false, "Couldn't find a Roblox player with that name."
+		end
+		userId = id
 	end
 	Admin.Unban(userId)
 	return true, ("Unbanned %s. They can join again."):format(targetName)

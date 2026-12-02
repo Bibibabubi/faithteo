@@ -283,6 +283,12 @@ end
 
 -- Is this player one of the game's owners?
 function Config.IsOwner(player)
+	-- In a Studio test with several players ("Clients and Servers"), Player1
+	-- counts as the owner so you can try the Owner Menu on Player2.
+	-- Test players have negative ids, which never exist in the real game.
+	if player.UserId == -1 and game:GetService("RunService"):IsStudio() then
+		return true
+	end
 	for _, name in ipairs(Config.OWNER_NAMES) do
 		if string.lower(player.Name) == string.lower(name) then
 			return true

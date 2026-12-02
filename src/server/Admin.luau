@@ -22,6 +22,7 @@ pcall(function()
 end)
 
 local bannedHere = {} -- this server's copy, in case DataStores are down
+local testBans = {} -- Studio test players (Player1, Player2...), by lower-case name
 local feedbackHere = {}
 local lastFeedback = {}
 
@@ -32,7 +33,7 @@ function Admin.IsBanned(userId)
 	if bannedHere[userId] then
 		return true
 	end
-	if banStore then
+	if banStore and userId > 0 then
 		local ok, value = pcall(function()
 			return banStore:GetAsync("ban_" .. userId)
 		end)
@@ -44,8 +45,14 @@ function Admin.IsBanned(userId)
 	return false
 end
 
+-- Studio test players have negative ids. Their bans are only remembered until
+-- the test ends, so a test ban never sticks around.
 function Admin.Ban(userId, name, byName)
 	bannedHere[userId] = true
+	if userId < 0 then
+		testBans[string.lower(name)] = userId
+		return
+	end
 	if banStore then
 		pcall(function()
 			banStore:SetAsync("ban_" .. userId, { name = name, by = byName, at = os.time() })
@@ -53,9 +60,19 @@ function Admin.Ban(userId, name, byName)
 	end
 end
 
+-- If this name belongs to a banned Studio test player, returns their id.
+function Admin.FindTestBan(name)
+	return testBans[string.lower(name)]
+end
+
 function Admin.Unban(userId)
 	bannedHere[userId] = nil
-	if banStore then
+	for name, id in pairs(testBans) do
+		if id == userId then
+			testBans[name] = nil
+		end
+	end
+	if banStore and userId > 0 then
 		local ok = pcall(function()
 			banStore:RemoveAsync("ban_" .. userId)
 		end)
