@@ -10,10 +10,13 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local GemShapes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GemShapes"))
 local MineGenerator = require(script.Parent:WaitForChild("MineGenerator"))
 local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local Farm = require(script.Parent:WaitForChild("Farm"))
 local Leaderboards = require(script.Parent:WaitForChild("Leaderboards"))
+local Admin = require(script.Parent:WaitForChild("Admin"))
+local Trading = require(script.Parent:WaitForChild("Trading"))
 
 -- REMOTES: the "phone lines" between players' devices and the server -----
 local remotes = Instance.new("Folder")
@@ -38,6 +41,14 @@ local AchievementUnlocked = newRemote("RemoteEvent", "AchievementUnlocked") -- s
 local EquipTitle = newRemote("RemoteEvent", "EquipTitle") -- client: "wear this title"
 local Buy = newRemote("RemoteFunction", "Buy") -- client: "buy the next upgrade"
 local OwnerAction = newRemote("RemoteFunction", "OwnerAction") -- owner only: spawn ores, set coins...
+local ChatAnnounce = newRemote("RemoteEvent", "ChatAnnounce") -- server: "post this in the chat"
+local ViewInventory = newRemote("RemoteFunction", "ViewInventory") -- client: "show me this player's stuff"
+local SetTradesOn = newRemote("RemoteEvent", "SetTradesOn") -- client: "turn my trade requests on/off"
+local SendFeedback = newRemote("RemoteFunction", "SendFeedback") -- client: "here's my feedback"
+local tradeRemotes = {}
+for _, name in ipairs({ "TradeRequest", "TradeInvite", "TradeRespond", "TradeUpdate", "TradeSetOffer", "TradeAccept", "TradeCancel" }) do
+	tradeRemotes[name] = newRemote("RemoteEvent", name)
+end
 remotes.Parent = ReplicatedStorage
 
 local world = MineGenerator.Build()
@@ -56,7 +67,12 @@ local function capacityOf(data)
 end
 
 local function multiplierOf(data)
-	return Config.Multipliers[data.multiplier].multiplier
+	return Config.MoneyMultiplier(data.rebirths)
+end
+
+-- Posts a message in everyone's chat, e.g. "asvgcxz found a Dragon Eye!"
+local function announceInChat(text, color)
+	ChatAnnounce:FireAllClients(text, (color or Color3.new(1, 1, 1)):ToHex())
 end
 
 local function pushState(player)
@@ -68,7 +84,8 @@ local function pushState(player)
 		coins = data.coins,
 		pickaxe = data.pickaxe,
 		backpack = data.backpack,
-		multiplier = data.multiplier,
+		rebirths = data.rebirths,
+		tradesOn = data.tradesOn,
 		inventory = data.inventory,
 		used = countItems(data.inventory),
 		capacity = capacityOf(data),
@@ -89,6 +106,7 @@ local function pushState(player)
 		leaderstats["Best Depth"].Value = data.bestDepth
 		local rarest = Config.OreById[data.rarest]
 		leaderstats.Rarest.Value = if rarest then rarest.name else "-"
+		leaderstats.Rebirths.Value = data.rebirths
 	end
 end
 
@@ -149,6 +167,26 @@ local function makeGemTool(ore)
 	end
 	if ore.glitch then
 		game:GetService("CollectionService"):AddTag(handle, "Glitch")
+	end
+	if ore.shape then
+		-- A mini version of the gem's special shape, held in your hand
+		handle.Transparency = 1
+		local shape, rainbowParts = GemShapes.Build(ore)
+		shape:ScaleTo(0.32)
+		shape:PivotTo(handle.CFrame * CFrame.new(0, 0.3, 0))
+		for _, part in ipairs(rainbowParts) do
+			game:GetService("CollectionService"):AddTag(part, "Rainbow")
+		end
+		for _, part in ipairs(shape:GetChildren()) do
+			part.Anchored = false
+			part.Massless = true
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = handle
+			weld.Part1 = part
+			weld.Parent = part
+			part.Parent = tool
+		end
+		shape:Destroy()
 	end
 	if Config.RarityRank[ore.rarity] >= Config.RarityRank.Mythic then
 		local sparkles = Instance.new("Sparkles")
@@ -427,9 +465,13 @@ MineBlock.OnServerEvent:Connect(function(player, part)
 	if ore.cutscene then
 		RareFind:FireClient(player, ore.id, blockPosition)
 	end
-	-- Secret, ??? and Qurora finds are announced to everyone in the server
+	-- Secret and rarer finds get a big banner for everyone in the server
 	if Config.RarityRank[ore.rarity] >= Config.RarityRank.Secret then
 		Announce:FireAllClients(player.Name, ore.id)
+	end
+	-- Legendary and rarer finds are posted in the chat
+	if Config.RarityRank[ore.rarity] >= Config.RarityRank[Config.CHAT_ANNOUNCE_RARITY] then
+		announceInChat(("💎 %s found a %s! (%s)"):format(player.Name, ore.name, ore.rarity), Config.RarityById[ore.rarity].color)
 	end
 
 	if ore.hotbar then
@@ -500,6 +542,31 @@ world.sellPad.Touched:Connect(function(hit)
 	end)
 end)
 
+-- REBIRTH ------------------------------------------------------------------
+-- Costs coins, resets coins/pickaxe/backpack/bag, and makes every sale worth more.
+local function rebirth(player, data)
+	local cost = Config.RebirthCost(data.rebirths)
+	if data.coins < cost then
+		return false, ("You need %d more coins to rebirth."):format(cost - data.coins)
+	end
+	if Trading.IsTrading(player) then
+		return false, "Finish your trade first."
+	end
+	data.rebirths += 1
+	data.coins = 0
+	data.pickaxe = 1
+	data.backpack = 1
+	data.inventory = {}
+	givePickaxe(player)
+	syncHotbar(player)
+	teleportToSurface(player)
+	checkAchievements(player)
+	pushState(player)
+	announceInChat(("🔁 %s rebirthed! Rebirth %d: money is now x%s"):format(player.Name, data.rebirths,
+		tostring(Config.MoneyMultiplier(data.rebirths))), Color3.fromRGB(255, 200, 90))
+	return true, ("🔁 Rebirth %d! Every sale now earns x%s coins."):format(data.rebirths, tostring(Config.MoneyMultiplier(data.rebirths)))
+end
+
 -- SHOP ------------------------------------------------------------------
 Buy.OnServerInvoke = function(player, kind)
 	local data = PlayerData.Get(player)
@@ -512,8 +579,8 @@ Buy.OnServerInvoke = function(player, kind)
 		list, field = Config.Pickaxes, "pickaxe"
 	elseif kind == "backpack" then
 		list, field = Config.Backpacks, "backpack"
-	elseif kind == "multiplier" then
-		list, field = Config.Multipliers, "multiplier"
+	elseif kind == "rebirth" then
+		return rebirth(player, data)
 	else
 		return false, "Unknown item."
 	end
@@ -595,10 +662,159 @@ Farm.Setup(world.farmPlots, {
 -- LEADERBOARDS --------------------------------------------------------------
 Leaderboards.Setup(world.boards, PlayerData.Get)
 
+-- TRADING, LOOKING AT OTHER PLAYERS, FEEDBACK ---------------------------------
+Trading.Setup(tradeRemotes, {
+	getData = PlayerData.Get,
+	syncHotbar = syncHotbar,
+	pushState = pushState,
+	notify = function(player, text, color)
+		Notify:FireClient(player, text, color)
+	end,
+})
+
+SetTradesOn.OnServerEvent:Connect(function(player, on)
+	local data = PlayerData.Get(player)
+	if data then
+		data.tradesOn = on == true
+		pushState(player)
+	end
+end)
+
+-- Anyone can look at what another player is carrying
+ViewInventory.OnServerInvoke = function(_, targetName)
+	local target = typeof(targetName) == "string" and Players:FindFirstChild(targetName)
+	local data = target and target:IsA("Player") and PlayerData.Get(target)
+	if not data then
+		return nil
+	end
+	return {
+		name = target.Name,
+		inventory = data.inventory,
+		rarest = data.rarest,
+		rebirths = data.rebirths,
+		bestDepth = data.bestDepth,
+		title = data.title,
+		tradesOn = data.tradesOn,
+		pickaxe = Config.Pickaxes[data.pickaxe].name,
+	}
+end
+
+SendFeedback.OnServerInvoke = function(player, text)
+	return Admin.AddFeedback(player, text)
+end
+
 -- OWNER MENU ----------------------------------------------------------------
 -- Only the owners listed in Config can use these. The check happens HERE on
 -- the server, so nobody else can sneak in, even with a hacked device.
 local ownerActions = {}
+
+-- Finds a player in this server by name (capital letters don't matter)
+local function findPlayer(name)
+	if typeof(name) ~= "string" or name == "" then
+		return nil
+	end
+	name = string.lower(name)
+	for _, other in ipairs(Players:GetPlayers()) do
+		if string.lower(other.Name) == name or string.lower(other.DisplayName) == name then
+			return other
+		end
+	end
+	return nil
+end
+
+function ownerActions.players()
+	local names = {}
+	for _, other in ipairs(Players:GetPlayers()) do
+		table.insert(names, other.Name)
+	end
+	return true, names
+end
+
+function ownerActions.giftOre(player, _, targetName, oreId, amount)
+	local target = findPlayer(targetName)
+	local targetData = target and PlayerData.Get(target)
+	local ore = Config.OreById[oreId]
+	amount = math.clamp(math.floor(tonumber(amount) or 1), 1, 100000)
+	if not targetData then
+		return false, "No player called that is in this server."
+	end
+	if not ore then
+		return false, "Pick an ore on the Ores tab first."
+	end
+	targetData.inventory[ore.id] = (targetData.inventory[ore.id] or 0) + amount
+	syncHotbar(target)
+	pushState(target)
+	Notify:FireClient(target, ("🎁 %s gifted you %d %s!"):format(player.Name, amount, ore.name), Color3.fromRGB(255, 200, 255))
+	return true, ("Gifted %d %s to %s."):format(amount, ore.name, target.Name)
+end
+
+function ownerActions.giftCoins(player, _, targetName, amount)
+	local target = findPlayer(targetName)
+	local targetData = target and PlayerData.Get(target)
+	amount = math.clamp(math.floor(tonumber(amount) or 0), 1, 1e12)
+	if not targetData then
+		return false, "No player called that is in this server."
+	end
+	targetData.coins += amount
+	pushState(target)
+	Notify:FireClient(target, ("🎁 %s gifted you %d coins!"):format(player.Name, amount), Color3.fromRGB(255, 220, 90))
+	return true, ("Gifted %d coins to %s."):format(amount, target.Name)
+end
+
+function ownerActions.kick(_, _, targetName, reason)
+	local target = findPlayer(targetName)
+	if not target then
+		return false, "No player called that is in this server."
+	end
+	if Config.IsOwner(target) then
+		return false, "You can't kick an owner."
+	end
+	target:Kick("You were kicked by the owner." .. (if typeof(reason) == "string" and reason ~= "" then " Reason: " .. reason else ""))
+	return true, ("Kicked %s."):format(target.Name)
+end
+
+function ownerActions.ban(player, _, targetName, reason)
+	if typeof(targetName) ~= "string" or targetName == "" then
+		return false, "Type a name first."
+	end
+	local target = findPlayer(targetName)
+	local userId = target and target.UserId
+	if not userId then
+		local ok, id = pcall(function()
+			return Players:GetUserIdFromNameAsync(targetName)
+		end)
+		if not ok then
+			return false, "Couldn't find a Roblox player with that name."
+		end
+		userId = id
+	end
+	if target and Config.IsOwner(target) then
+		return false, "You can't ban an owner."
+	end
+	Admin.Ban(userId, targetName, player.Name)
+	if target then
+		target:Kick("You are banned from this game." .. (if typeof(reason) == "string" and reason ~= "" then " Reason: " .. reason else ""))
+	end
+	return true, ("Banned %s."):format(targetName)
+end
+
+function ownerActions.unban(_, _, targetName)
+	if typeof(targetName) ~= "string" or targetName == "" then
+		return false, "Type a name first."
+	end
+	local ok, userId = pcall(function()
+		return Players:GetUserIdFromNameAsync(targetName)
+	end)
+	if not ok then
+		return false, "Couldn't find a Roblox player with that name."
+	end
+	Admin.Unban(userId)
+	return true, ("Unbanned %s. They can join again."):format(targetName)
+end
+
+function ownerActions.feedback()
+	return true, Admin.GetFeedback()
+end
 
 function ownerActions.give(player, data, oreId, amount)
 	local ore = Config.OreById[oreId]
@@ -641,7 +857,6 @@ end
 function ownerActions.maxUpgrades(player, data)
 	data.pickaxe = #Config.Pickaxes
 	data.backpack = #Config.Backpacks
-	data.multiplier = #Config.Multipliers
 	givePickaxe(player)
 	return true, "Everything maxed out! 🏆"
 end
@@ -699,6 +914,10 @@ end)
 
 -- PLAYERS JOINING AND LEAVING ---------------------------------------------
 local function onPlayerAdded(player)
+	if not Config.IsOwner(player) and Admin.IsBanned(player.UserId) then
+		player:Kick("You are banned from this game.")
+		return
+	end
 	local data = PlayerData.Load(player)
 	if not data then
 		return
@@ -715,6 +934,9 @@ local function onPlayerAdded(player)
 	local rarest = Instance.new("StringValue")
 	rarest.Name = "Rarest"
 	rarest.Parent = leaderstats
+	local rebirths = Instance.new("IntValue")
+	rebirths.Name = "Rebirths"
+	rebirths.Parent = leaderstats
 	leaderstats.Parent = player
 
 	local function onCharacter(character)

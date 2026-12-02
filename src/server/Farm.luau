@@ -12,6 +12,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local GemShapes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GemShapes"))
 
 local Farm = {}
 
@@ -116,13 +117,18 @@ function Farm.Setup(plots, api)
 						crystal.Size = full * (0.15 + 0.85 * progress)
 						crystal.CFrame = crystal:GetAttribute("BaseCFrame") * CFrame.new(0, crystal.Size.Y / 2, 0)
 					end
+					if state.shape then
+						local scale = 0.15 + 0.85 * progress
+						state.shape:ScaleTo(scale)
+						state.shape:PivotTo(CFrame.new(state.top + Vector3.new(0, 2 * scale + 0.1, 0)) * CFrame.Angles(0, now % (math.pi * 2), 0))
+					end
 					if progress >= 1 then
 						state.label.Text = ("✅ %s is ready!\n(%s's)"):format(state.ore.name, state.owner.Name)
 						state.prompt.ActionText = "Harvest"
 						if not state.sparkles then
 							state.sparkles = Instance.new("Sparkles")
 							state.sparkles.SparkleColor = state.ore.color
-							state.sparkles.Parent = state.crystals[1]
+							state.sparkles.Parent = if state.shape then state.shape.PrimaryPart else state.crystals[1]
 						end
 					else
 						state.label.Text = ("%s  %s\n(%s's)"):format(state.ore.name,
@@ -153,6 +159,19 @@ function Farm._plant(state, player, ore)
 	state.label.TextColor3 = Config.RarityById[ore.rarity].color
 
 	local top = state.plot.Position + Vector3.new(0, state.plot.Size.Y / 2, 0)
+	state.top = top
+	if ore.shape then
+		-- Shaped gems grow as their own shape, slowly spinning
+		local model, rainbowParts = GemShapes.Build(ore)
+		for _, part in ipairs(rainbowParts) do
+			CollectionService:AddTag(part, "Rainbow")
+		end
+		model:ScaleTo(0.15)
+		model:PivotTo(CFrame.new(top + Vector3.new(0, 0.4, 0)))
+		model.Parent = state.plot
+		state.shape = model
+		return
+	end
 	local layout = {
 		{ Vector3.new(1.2, 3.4, 1.2), CFrame.new(0, 0, 0) },
 		{ Vector3.new(0.9, 2.4, 0.9), CFrame.new(1.2, 0, 0.6) * CFrame.Angles(0, 0, math.rad(-22)) },
@@ -185,6 +204,10 @@ function Farm._clear(state)
 	for _, crystal in ipairs(state.crystals or {}) do
 		crystal:Destroy()
 	end
+	if state.shape then
+		state.shape:Destroy()
+	end
+	state.shape = nil
 	state.crystals = nil
 	state.sparkles = nil
 	state.owner = nil

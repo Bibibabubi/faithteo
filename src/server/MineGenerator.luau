@@ -12,6 +12,7 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local GemShapes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GemShapes"))
 local WorldBuilder = require(script.Parent:WaitForChild("WorldBuilder"))
 
 local MineGenerator = {}
@@ -146,6 +147,28 @@ local function addNuggets(block, ore)
 	end
 end
 
+-- Gems with a special shape sit inside a see-through "geode" block,
+-- so you can spot the glowing shape from outside.
+local function addShape(block, ore)
+	block.Material = Enum.Material.Glass
+	block.Transparency = 0.35
+	block:SetAttribute("BaseTransparency", 0.35)
+	local model, rainbowParts = GemShapes.Build(ore)
+	model:ScaleTo(1.1)
+	model:PivotTo(block.CFrame)
+	for _, part in ipairs(rainbowParts) do
+		CollectionService:AddTag(part, "Rainbow")
+	end
+	model.Parent = block
+
+	local light = Instance.new("PointLight")
+	light.Color = ore.color
+	light.Range = 16
+	light.Brightness = 2
+	light.Shadows = false
+	light.Parent = block
+end
+
 local function makeBlock(ore, position, depth)
 	local part = Instance.new("Part")
 	part.Name = ore.id
@@ -160,7 +183,11 @@ local function makeBlock(ore, position, depth)
 		local host = hostRockFor(depth)
 		part.Color = vary(host.color:Lerp(ore.color, 0.12), 0.06)
 		part.Material = host.material
-		addNuggets(part, ore)
+		if ore.shape then
+			addShape(part, ore)
+		else
+			addNuggets(part, ore)
+		end
 	else
 		part.Color = vary(ore.color, 0.08)
 		part.Material = ore.material
@@ -340,7 +367,8 @@ function MineGenerator.Damage(part, amount)
 	if health > 0 then
 		part:SetAttribute("Health", health)
 		-- The block fades a little with each hit so you can see progress.
-		part.Transparency = 0.5 * (1 - health / ore.hardness)
+		local base = part:GetAttribute("BaseTransparency") or 0
+		part.Transparency = base + (1 - base) * 0.5 * (1 - health / ore.hardness)
 		return false, ore
 	end
 

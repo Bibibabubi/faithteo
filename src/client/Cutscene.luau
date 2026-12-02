@@ -13,9 +13,13 @@
 --   rare, epic, legendary, mythic, secret, unknown (???) and qurora.
 -- Which ore gets which level is set in Config (the "cutscene" part of each ore).
 --
--- Qurora is the rarest thing in the game, so it gets its own opening:
--- the screen goes black, the ground shakes, a heartbeat "?" pulses, cracks
--- spread across the screen... and then everything EXPLODES into light.
+-- Qurora gets its own opening: the screen goes black, the ground shakes,
+-- a heartbeat "?" pulses, cracks spread across the screen... and then
+-- everything EXPLODES into light.
+--
+-- Tiki Tiki Funk is the rarest thing of all: the screen goes black and asks
+-- "what's that sound?", the ground shakes, and you go flying through space
+-- past streaking stars and glowing nebulas before the big reveal.
 
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
@@ -24,6 +28,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local GemShapes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GemShapes"))
 
 local Cutscene = {}
 
@@ -41,8 +46,11 @@ local TIERS = {
 	unknown = { title = "???", color = Color3.fromRGB(255, 40, 200), duration = 5.5, rays = 24, confetti = 90, sparkles = 200,
 		dark = true, shake = 0.6, rings = true, glitch = true },
 	qurora = { title = "✦ QURORA ✦", color = Color3.fromRGB(255, 150, 255), duration = 10, rays = 36, confetti = 90, sparkles = 400,
-		rainbow = true, dark = true, shake = 1, rings = true, intro = true, letters = true, waves = 3, big = true,
+		rainbow = true, dark = true, shake = 1, rings = true, intro = "qurora", letters = true, waves = 3, big = true,
 		subtitle = "THE RAREST THING EVER FOUND IN GEM BURROW" },
+	tiki = { title = "🎵 TIKI TIKI FUNK 🎵", color = Color3.fromRGB(255, 190, 60), duration = 12, rays = 40, confetti = 100, sparkles = 500,
+		rainbow = true, dark = true, shake = 1.2, rings = true, intro = "tiki", letters = true, waves = 4, big = true, beat = true,
+		subtitle = "THE FUNKIEST, RAREST TREASURE IN THE WHOLE UNIVERSE" },
 }
 
 local GLITCH_CHARS = { "!", "@", "#", "$", "%", "&", "?", "▓", "▒", "░", "█", "*" }
@@ -95,6 +103,18 @@ local function buildTreasureModel(ore)
 		Color = Color3.fromRGB(80, 74, 90), Material = Enum.Material.Slate })
 	newPart(model, { Size = Vector3.new(2, 0.9, 2.2), CFrame = CFrame.new(0.6, -0.2, 0.4) * CFrame.Angles(0.2, math.rad(50), 0.1),
 		Color = Color3.fromRGB(95, 88, 105), Material = Enum.Material.Slate })
+
+	if ore.shape then
+		-- Gems with a special shape show off that shape
+		local shape, rainbowParts = GemShapes.Build(ore)
+		shape:ScaleTo(1.15)
+		shape:PivotTo(CFrame.new(0, 1.6, 0))
+		for _, part in ipairs(shape:GetChildren()) do
+			part.Parent = model
+		end
+		shape:Destroy()
+		return model, rainbowParts
+	end
 
 	if ore.style == "gem" then
 		-- A cluster of pointed crystals
@@ -230,7 +250,102 @@ local function run(ore, worldPosition)
 	end)
 
 	-- QURORA ONLY: the black-out, the heartbeat and the cracks
-	if tier.intro then
+	-- TIKI TIKI FUNK ONLY: "what's that sound?", shaking, then flying through space
+	local warping = false
+	if tier.intro == "tiki" then
+		backdrop.BackgroundTransparency = 0
+		local question, questionScale = label(gui, {
+			Text = "what's that sound?", TextColor3 = Color3.fromRGB(255, 230, 160), ZIndex = 7,
+			Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(620, 70),
+		})
+		tween(questionScale, 0.6, { Scale = 1 }, Enum.EasingStyle.Back)
+
+		-- Music notes drifting up the screen
+		for i = 1, 10 do
+			task.delay(i * 0.18, function()
+				if not gui.Parent then
+					return
+				end
+				local note = label(gui, {
+					Text = if i % 2 == 0 then "🎵" else "🎶", ZIndex = 6,
+					Position = UDim2.new(math.random(10, 90) / 100, 0, 1, 40), Size = UDim2.fromOffset(50, 50),
+				})
+				note:FindFirstChildOfClass("UIScale").Scale = 1
+				tween(note, 2.2, { Position = UDim2.new(note.Position.X.Scale, math.random(-80, 80), -0.1, 0), Rotation = math.random(-40, 40) })
+				Debris:AddItem(note, 2.3)
+			end)
+		end
+		for i = 1, 16 do
+			question.Rotation = math.sin(i) * 6
+			task.wait(0.1)
+		end
+
+		question.Text = "the ground is shaking!!"
+		for i = 1, 15 do
+			shake = 0.4 + i * 0.1
+			question.Rotation = (math.random() - 0.5) * 14
+			task.wait(0.1)
+		end
+
+		-- Take off: stars streaking past and glowing nebulas
+		question.Text = "flying through the universe..."
+		question.Rotation = 0
+		warping = true
+		local function star()
+			local angle = math.random() * math.pi * 2
+			local s = Instance.new("Frame")
+			s.AnchorPoint = Vector2.new(0.5, 0.5)
+			s.Position = UDim2.new(0.5, math.cos(angle) * 30, 0.5, math.sin(angle) * 30)
+			s.Size = UDim2.fromOffset(4, 2)
+			s.Rotation = math.deg(angle)
+			s.BorderSizePixel = 0
+			s.BackgroundColor3 = Color3.fromHSV(math.random(), 0.25, 1)
+			s.ZIndex = 2
+			s.Parent = gui
+			local distance = math.random(700, 1200)
+			tween(s, 0.5 + math.random() * 0.5, {
+				Position = UDim2.new(0.5, math.cos(angle) * distance, 0.5, math.sin(angle) * distance),
+				Size = UDim2.fromOffset(math.random(40, 90), 3),
+			}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			Debris:AddItem(s, 1.1)
+		end
+		task.spawn(function()
+			while warping and gui.Parent do
+				for _ = 1, 4 do
+					star()
+				end
+				task.wait(0.03)
+			end
+		end)
+		for i = 1, 5 do
+			local blob = Instance.new("Frame")
+			blob.AnchorPoint = Vector2.new(0.5, 0.5)
+			blob.Position = UDim2.fromScale(math.random(15, 85) / 100, math.random(15, 85) / 100)
+			local size = math.random(400, 800)
+			blob.Size = UDim2.fromOffset(size, size)
+			blob.BackgroundColor3 = Color3.fromHSV((i / 5 + 0.6) % 1, 0.7, 1)
+			blob.BackgroundTransparency = 1
+			blob.BorderSizePixel = 0
+			blob.ZIndex = 1
+			local corner = Instance.new("UICorner")
+			corner.CornerRadius = UDim.new(0.5, 0)
+			corner.Parent = blob
+			blob.Parent = gui
+			tween(blob, 1.5, { BackgroundTransparency = 0.8 })
+		end
+		for _ = 1, 20 do
+			shake = 1
+			task.wait(0.1)
+		end
+
+		-- BOOM
+		question:Destroy()
+		shake = 2.5
+		tween(camera, 0.3, { FieldOfView = startFov + 18 }, Enum.EasingStyle.Back)
+		backdrop.BackgroundTransparency = 0.1
+	end
+
+	if tier.intro == "qurora" then
 		backdrop.BackgroundTransparency = 0
 		local whisper, whisperScale = label(gui, {
 			Text = "the ground is shaking...", TextColor3 = Color3.fromRGB(200, 200, 220), ZIndex = 7,
@@ -505,6 +620,11 @@ local function run(ore, worldPosition)
 			end
 		end
 		model:PivotTo(CFrame.new(0, math.sin(t * 2) * 0.15, 0) * CFrame.Angles(0, t * 1.6, 0))
+		if tier.beat and t > 0.6 then
+			-- bounce to the funky beat
+			local bounce = 1 + 0.07 * math.abs(math.sin(t * math.pi * 2))
+			viewport.Size = UDim2.fromOffset(viewSize * bounce, viewSize * bounce)
+		end
 		for i, ray in ipairs(rays) do
 			ray.Rotation = (i - 1) * 180 / tier.rays + t * 25
 		end
@@ -557,6 +677,7 @@ local function run(ore, worldPosition)
 	tween(camera, 0.35, { FieldOfView = startFov })
 	task.wait(0.4)
 
+	warping = false
 	connection:Disconnect()
 	RunService:UnbindFromRenderStep(shakeName)
 	gui:Destroy()

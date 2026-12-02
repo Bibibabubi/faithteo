@@ -13,6 +13,7 @@ local TweenService = game:GetService("TweenService")
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Cutscene = require(script.Parent:WaitForChild("Cutscene"))
 local OwnerMenu = require(script.Parent:WaitForChild("OwnerMenu"))
+local Social = require(script.Parent:WaitForChild("Social"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local MineBlock = Remotes:WaitForChild("MineBlock")
 local Notify = Remotes:WaitForChild("Notify")
@@ -34,7 +35,8 @@ local state = {
 	coins = 0,
 	pickaxe = 1,
 	backpack = 1,
-	multiplier = 1,
+	rebirths = 0,
+	tradesOn = true,
 	inventory = {},
 	used = 0,
 	capacity = Config.Backpacks[1].capacity,
@@ -141,13 +143,13 @@ local itemsLabel = label(panel, {
 local buttonColumn = make("Frame", {
 	AnchorPoint = Vector2.new(1, 0.5),
 	Position = UDim2.new(1, -12, 0.5, 0),
-	Size = UDim2.fromOffset(130, 170),
+	Size = UDim2.fromOffset(130, 252),
 	BackgroundTransparency = 1,
 }, gui)
-make("UIListLayout", { Padding = UDim.new(0, 10) }, buttonColumn)
-local shopButton = button(buttonColumn, "🛒 Shop", Color3.fromRGB(245, 170, 40), { Size = UDim2.fromOffset(130, 50) })
-local statsButton = button(buttonColumn, "📊 Stats", Color3.fromRGB(150, 90, 230), { Size = UDim2.fromOffset(130, 50) })
-local surfaceButton = button(buttonColumn, "⬆️ Surface", Color3.fromRGB(70, 140, 240), { Size = UDim2.fromOffset(130, 50) })
+make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, buttonColumn)
+local shopButton = button(buttonColumn, "🛒 Shop", Color3.fromRGB(245, 170, 40), { Size = UDim2.fromOffset(130, 44), LayoutOrder = 1 })
+local statsButton = button(buttonColumn, "📊 Stats", Color3.fromRGB(150, 90, 230), { Size = UDim2.fromOffset(130, 44), LayoutOrder = 2 })
+local surfaceButton = button(buttonColumn, "⬆️ Surface", Color3.fromRGB(70, 140, 240), { Size = UDim2.fromOffset(130, 44), LayoutOrder = 5 })
 
 -- Pop-up messages (top-centre)
 local toast = label(gui, {
@@ -220,7 +222,7 @@ end
 
 local pickName, pickStats, pickBuy = shopCard(0, "Next pickaxe")
 local bagName, bagStats, bagBuy = shopCard(1 / 3, "Next backpack")
-local multName, multStats, multBuy = shopCard(2 / 3, "Coin multiplier")
+local rebirthName, rebirthStats, rebirthBuy = shopCard(2 / 3, "Rebirth")
 
 -- Stats & achievements window (centre, hidden until opened)
 local statsWindow = make("Frame", {
@@ -340,18 +342,14 @@ local function refreshShop()
 		bagBuy.BackgroundColor3 = Color3.fromRGB(110, 110, 125)
 	end
 
-	local nextMult = Config.Multipliers[state.multiplier + 1]
-	if nextMult then
-		multName.Text = nextMult.name
-		multStats.Text = ("Every sale x%d → x%d"):format(Config.Multipliers[state.multiplier].multiplier, nextMult.multiplier)
-		multBuy.Text = ("Buy: %s 💰"):format(formatNumber(nextMult.price))
-		multBuy.BackgroundColor3 = if state.coins >= nextMult.price then Color3.fromRGB(60, 190, 100) else Color3.fromRGB(110, 110, 125)
-	else
-		multName.Text = Config.Multipliers[state.multiplier].name
-		multStats.Text = "The biggest multiplier there is!"
-		multBuy.Text = "MAXED 🏆"
-		multBuy.BackgroundColor3 = Color3.fromRGB(110, 110, 125)
+	local cost = Config.RebirthCost(state.rebirths)
+	rebirthName.Text = ("🔁 Rebirth %d"):format(state.rebirths + 1)
+	rebirthStats.Text = ("Money x%s → x%s\nResets coins, pickaxe & bag"):format(tostring(Config.MoneyMultiplier(state.rebirths)),
+		tostring(Config.MoneyMultiplier(state.rebirths + 1)))
+	if rebirthBuy.Text ~= "Tap again to rebirth!" then
+		rebirthBuy.Text = ("Cost: %s 💰"):format(formatNumber(cost))
 	end
+	rebirthBuy.BackgroundColor3 = if state.coins >= cost then Color3.fromRGB(230, 120, 40) else Color3.fromRGB(110, 110, 125)
 end
 
 -- What each achievement asks you to do, in words
@@ -360,6 +358,7 @@ local STAT_WORDS = {
 	bestDepth = "Reach depth %s",
 	totalEarned = "Earn %s coins from selling",
 	harvests = "Harvest %s times on the farm",
+	rebirths = "Rebirth %s times",
 }
 local function describe(achievement)
 	local goal = formatNumber(achievement.goal)
@@ -398,6 +397,7 @@ local function refreshStats()
 		("Deepest dig: %d"):format(state.bestDepth),
 		("Rarest find: %s"):format(if rarest then rarest.name .. " (" .. rarest.rarity .. ")" else "nothing yet"),
 		("Farm harvests: %d"):format(state.harvests),
+		("Rebirths: %d (money x%s)"):format(state.rebirths, tostring(Config.MoneyMultiplier(state.rebirths))),
 		("Title: %s"):format(if state.title ~= "" then state.title else "none"),
 	}, "\n")
 	removeTitleButton.Visible = state.title ~= ""
@@ -492,16 +492,20 @@ local function refreshPanel()
 		end
 	end
 	itemsLabel.Text = if #parts > 0 then table.concat(parts, "  •  ") else "Backpack is empty"
-	if state.multiplier > 1 then
-		itemsLabel.Text ..= ("\n💸 Selling at x%d coins"):format(Config.Multipliers[state.multiplier].multiplier)
+	if state.rebirths > 0 then
+		itemsLabel.Text ..= ("\n🔁 Rebirth %d: selling at x%s coins"):format(state.rebirths, tostring(Config.MoneyMultiplier(state.rebirths)))
 	end
 	refreshShop()
 	refreshStats()
 end
 
+local socialRefresh = nil -- set up further down, once the Players window exists
 StateUpdate.OnClientEvent:Connect(function(newState)
 	state = newState
 	refreshPanel()
+	if socialRefresh then
+		socialRefresh()
+	end
 end)
 
 Notify.OnClientEvent:Connect(showToast)
@@ -560,12 +564,38 @@ end)
 bagBuy.Activated:Connect(function()
 	tryBuy("backpack")
 end)
-multBuy.Activated:Connect(function()
-	tryBuy("multiplier")
+-- Rebirth wipes your coins, so it asks for a second tap first
+local rebirthArmed = false
+rebirthBuy.Activated:Connect(function()
+	if state.coins < Config.RebirthCost(state.rebirths) then
+		tryBuy("rebirth") -- the server explains how many coins are missing
+		return
+	end
+	if not rebirthArmed then
+		rebirthArmed = true
+		rebirthBuy.Text = "Tap again to rebirth!"
+		task.delay(3, function()
+			rebirthArmed = false
+			rebirthBuy.Text = ""
+			refreshShop()
+		end)
+		return
+	end
+	rebirthArmed = false
+	rebirthBuy.Text = ""
+	tryBuy("rebirth")
+	refreshShop()
+end)
+
+local ui = { make = make, button = button, label = label, round = round, showToast = showToast, formatNumber = formatNumber }
+
+-- Players window, trading, feedback and chat messages
+socialRefresh = Social.Init(gui, ui, buttonColumn, function()
+	return state
 end)
 
 -- The Owner Menu (only shows up for the game's owner)
-OwnerMenu.Init(gui, { make = make, button = button, label = label, round = round, showToast = showToast })
+OwnerMenu.Init(gui, ui)
 
 -- MINING ------------------------------------------------------------------
 -- A white outline shows which block you're about to hit.

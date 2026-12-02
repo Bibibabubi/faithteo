@@ -42,6 +42,7 @@ Config.Rarities = {
 	{ id = "Secret", color = Color3.fromRGB(120, 255, 225) },
 	{ id = "???", color = Color3.fromRGB(255, 255, 255) },
 	{ id = "Qurora", color = Color3.fromRGB(255, 150, 255), rainbow = true },
+	{ id = "Funky", color = Color3.fromRGB(255, 200, 60), rainbow = true },
 }
 
 -- ORES -----------------------------------------------------------------
@@ -52,8 +53,10 @@ Config.Rarities = {
 -- weight    = how common it is (bigger = more common)
 -- style     = "ore" shows chunks in the rock, "gem" shows glowing crystals
 -- hotbar    = true means it shows up in your hotbar and can be planted on the farm
+-- shape     = a special glowing shape for the gem (see GemShapes): "star", "flame",
+--             "orb", "eye", "heart", "ring", "pearl", "fang" or "tiki"
 -- cutscene  = the celebration when found: "rare", "epic", "legendary", "mythic",
---             "secret", "unknown" or "qurora" (delete it to turn the cutscene off)
+--             "secret", "unknown", "qurora" or "tiki" (delete it to turn the cutscene off)
 Config.Ores = {
 	-- Plain rock (makes up most of the mine)
 	{ id = "Dirt", name = "Dirt", rarity = "Common", color = Color3.fromRGB(120, 84, 54), material = Enum.Material.Ground,
@@ -89,15 +92,25 @@ Config.Ores = {
 	{ id = "RainbowCrystal", name = "Rainbow Crystal", rarity = "Mythic", color = Color3.fromRGB(255, 120, 255), material = Enum.Material.Neon, style = "gem",
 		hardness = 30, value = 2500, minDepth = 52, weight = 0.15, cutscene = "mythic", rainbow = true, hotbar = true },
 	{ id = "AuraFang", name = "Crystal Aura Fang", rarity = "Mythic", color = Color3.fromRGB(140, 225, 255), material = Enum.Material.Neon, style = "gem",
-		hardness = 34, value = 3500, minDepth = 65, weight = 0.2, cutscene = "mythic", hotbar = true },
+		hardness = 34, value = 3500, minDepth = 65, weight = 0.2, cutscene = "mythic", hotbar = true, shape = "fang" },
+	{ id = "Starfall", name = "Starfall Shard", rarity = "Mythic", color = Color3.fromRGB(255, 235, 140), material = Enum.Material.Neon, style = "gem",
+		hardness = 38, value = 5000, minDepth = 70, weight = 0.12, cutscene = "mythic", hotbar = true, shape = "star" },
 	{ id = "Ouroboros", name = "Ouroboros Gem", rarity = "Secret", color = Color3.fromRGB(40, 255, 140), material = Enum.Material.Neon, style = "gem",
-		hardness = 45, value = 12000, minDepth = 80, weight = 0.06, cutscene = "secret", hotbar = true },
+		hardness = 45, value = 12000, minDepth = 80, weight = 0.06, cutscene = "secret", hotbar = true, shape = "ring" },
 	{ id = "VoidPearl", name = "Void Pearl", rarity = "Secret", color = Color3.fromRGB(110, 50, 200), material = Enum.Material.Neon, style = "gem",
-		hardness = 50, value = 15000, minDepth = 90, weight = 0.05, cutscene = "secret", hotbar = true },
+		hardness = 50, value = 15000, minDepth = 90, weight = 0.05, cutscene = "secret", hotbar = true, shape = "pearl" },
+	{ id = "PhoenixEmber", name = "Phoenix Ember", rarity = "Secret", color = Color3.fromRGB(255, 110, 30), material = Enum.Material.Neon, style = "gem",
+		hardness = 55, value = 20000, minDepth = 85, weight = 0.04, cutscene = "secret", hotbar = true, shape = "flame" },
 	{ id = "GlitchShard", name = "Glitch Shard", rarity = "???", color = Color3.fromRGB(255, 40, 200), material = Enum.Material.Neon, style = "gem",
 		hardness = 60, value = 40000, minDepth = 100, weight = 0.02, cutscene = "unknown", glitch = true, hotbar = true },
+	{ id = "NebulaOrb", name = "Nebula Orb", rarity = "???", color = Color3.fromRGB(130, 90, 255), material = Enum.Material.Neon, style = "gem",
+		hardness = 65, value = 60000, minDepth = 100, weight = 0.015, cutscene = "unknown", hotbar = true, shape = "orb" },
 	{ id = "QuroraHeart", name = "Qurora Heart", rarity = "Qurora", color = Color3.fromRGB(255, 245, 255), material = Enum.Material.Neon, style = "gem",
-		hardness = 80, value = 250000, minDepth = 110, weight = 0.006, cutscene = "qurora", rainbow = true, hotbar = true },
+		hardness = 80, value = 250000, minDepth = 110, weight = 0.006, cutscene = "qurora", rainbow = true, hotbar = true, shape = "heart" },
+	{ id = "DragonEye", name = "Dragon Eye", rarity = "Qurora", color = Color3.fromRGB(255, 60, 60), material = Enum.Material.Neon, style = "gem",
+		hardness = 90, value = 400000, minDepth = 108, weight = 0.005, cutscene = "qurora", hotbar = true, shape = "eye" },
+	{ id = "TikiTikiFunk", name = "Tiki Tiki Funk", rarity = "Funky", color = Color3.fromRGB(255, 170, 40), material = Enum.Material.Neon, style = "gem",
+		hardness = 120, value = 1500000, minDepth = 115, weight = 0.002, cutscene = "tiki", hotbar = true, shape = "tiki" },
 }
 
 -- PICKAXES (bought in order, one after another) --------------------------
@@ -145,6 +158,21 @@ Config.Pickaxes = {
 		tipColor = Color3.fromRGB(255, 150, 255),
 		handleColor = Color3.fromRGB(30, 20, 45), handleMaterial = Enum.Material.Metal,
 		gripColor = Color3.fromRGB(255, 200, 255), gemColor = Color3.fromRGB(150, 255, 255), sparkles = true },
+	{ name = "Dragon Pickaxe", power = 130, cooldown = 0.09, price = 3000000,
+		headColor = Color3.fromRGB(200, 30, 40), headMaterial = Enum.Material.Neon,
+		tipColor = Color3.fromRGB(255, 190, 60),
+		handleColor = Color3.fromRGB(20, 15, 15), handleMaterial = Enum.Material.Metal,
+		gripColor = Color3.fromRGB(120, 20, 20), gemColor = Color3.fromRGB(255, 220, 80), sparkles = true },
+	{ name = "Nebula Pickaxe", power = 220, cooldown = 0.08, price = 10000000,
+		headColor = Color3.fromRGB(110, 70, 255), headMaterial = Enum.Material.ForceField,
+		tipColor = Color3.fromRGB(150, 230, 255),
+		handleColor = Color3.fromRGB(10, 10, 30), handleMaterial = Enum.Material.Metal,
+		gripColor = Color3.fromRGB(60, 40, 160), gemColor = Color3.fromRGB(255, 255, 255), sparkles = true },
+	{ name = "Tiki Funk Pickaxe", power = 400, cooldown = 0.07, price = 40000000,
+		headColor = Color3.fromRGB(255, 170, 40), headMaterial = Enum.Material.Neon,
+		tipColor = Color3.fromRGB(60, 255, 120),
+		handleColor = Color3.fromRGB(110, 60, 30), handleMaterial = Enum.Material.Wood,
+		gripColor = Color3.fromRGB(255, 60, 160), gemColor = Color3.fromRGB(80, 220, 255), sparkles = true },
 }
 
 -- BACKPACKS (how many blocks you can carry before you must sell) ---------
@@ -158,14 +186,26 @@ Config.Backpacks = {
 	{ name = "Endless Vault", capacity = 4000, price = 120000 },
 }
 
--- COIN MULTIPLIERS (every sale is multiplied by this) -----------------------
-Config.Multipliers = {
-	{ name = "1x Coins", multiplier = 1, price = 0 },
-	{ name = "2x Coins", multiplier = 2, price = 1500 },
-	{ name = "3x Coins", multiplier = 3, price = 8000 },
-	{ name = "5x Coins", multiplier = 5, price = 40000 },
-	{ name = "10x Coins", multiplier = 10, price = 250000 },
-}
+-- REBIRTH ------------------------------------------------------------------
+-- Rebirthing resets your coins, pickaxe, backpack and bag, but every rebirth
+-- makes ALL your sales worth more: 1 rebirth = 1.5x, 2 = 2x, 3 = 2.5x...
+-- Your stats, achievements, titles and rarest find are kept.
+Config.REBIRTH_BASE_COST = 1000000 -- the 1st rebirth; the 2nd costs 2x this, the 3rd 3x...
+Config.REBIRTH_BONUS = 0.5 -- extra money per rebirth
+
+function Config.RebirthCost(rebirths)
+	return Config.REBIRTH_BASE_COST * (rebirths + 1)
+end
+
+function Config.MoneyMultiplier(rebirths)
+	return 1 + Config.REBIRTH_BONUS * rebirths
+end
+
+-- CHAT, TRADING AND FEEDBACK ---------------------------------------------------
+Config.CHAT_ANNOUNCE_RARITY = "Legendary" -- finds this rare or rarer are posted in chat
+Config.TRADE_INVITE_SECONDS = 20 -- how long a trade request waits for an answer
+Config.FEEDBACK_MAX_LENGTH = 500
+Config.FEEDBACK_COOLDOWN_SECONDS = 60
 
 -- THE FARM ---------------------------------------------------------------
 -- Plant one hotbar gem, wait, then harvest more of the same gem.
@@ -174,14 +214,14 @@ Config.FARM_HARVEST_MIN = 2
 Config.FARM_HARVEST_MAX = 3
 Config.GrowSeconds = { -- by rarity: rarer gems take longer to grow
 	Uncommon = 30, Rare = 60, Epic = 90, Legendary = 150,
-	Mythic = 240, Secret = 360, ["???"] = 480, Qurora = 600,
+	Mythic = 240, Secret = 360, ["???"] = 480, Qurora = 600, Funky = 900,
 }
 
 -- ACHIEVEMENTS -------------------------------------------------------------
 -- kind = "ore"    -> mine `goal` of the ore `ore`
 -- kind = "rarity" -> mine `goal` of anything with rarity `rarity`
 -- kind = "stat"   -> reach `goal` in the stat `stat`
---                    (totalMined, bestDepth, totalEarned or harvests)
+--                    (totalMined, bestDepth, totalEarned, harvests or rebirths)
 -- reward = coins you get; title = a name tag you can wear above your head
 Config.Achievements = {
 	{ id = "FirstSparkle", name = "First Sparkle", kind = "rarity", rarity = "Epic", goal = 1, reward = 500 },
@@ -200,6 +240,9 @@ Config.Achievements = {
 	{ id = "Secret1", name = "Shh... Secret", kind = "rarity", rarity = "Secret", goal = 1, reward = 50000, title = "Secret Keeper" },
 	{ id = "Unknown1", name = "???", kind = "rarity", rarity = "???", goal = 1, reward = 100000, title = "???" },
 	{ id = "Qurora1", name = "QURORA", kind = "rarity", rarity = "Qurora", goal = 1, reward = 1000000, title = "✦ Qurora Finder ✦" },
+	{ id = "Funky1", name = "TIKI TIKI FUNK!", kind = "rarity", rarity = "Funky", goal = 1, reward = 5000000, title = "🎵 Tiki Tiki Funky 🎵" },
+	{ id = "Reborn1", name = "Born Again", kind = "stat", stat = "rebirths", goal = 1, reward = 50000, title = "Reborn" },
+	{ id = "Reborn5", name = "Phoenix Rising", kind = "stat", stat = "rebirths", goal = 5, reward = 500000, title = "Phoenix" },
 }
 
 -- Quick lookups ----------------------------------------------------------

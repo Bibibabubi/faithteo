@@ -1,11 +1,12 @@
 -- OwnerMenu
 -- =========
 -- The admin panel for the game's owner (set in Config.OWNER_NAMES).
--- A "👑 Owner Menu" button sits on the left side of the screen. Press it to:
---   • pick any ore and GIVE it to yourself, PLACE blocks of it to mine,
---     or preview its cutscene
---   • set your coins to any number
---   • max out every upgrade, empty your bag, reset the mine
+-- A "👑 Owner Menu" button sits on the left side of the screen. It has 3 tabs:
+--   ORES:     pick any ore and GIVE it to yourself, PLACE blocks of it to mine,
+--             or preview its cutscene; set your coins; max upgrades; reset the mine
+--   PLAYERS:  type (or tap) a player's name, then GIFT them ores or coins,
+--             KICK them, BAN them, or UNBAN someone
+--   FEEDBACK: read what players sent with the 💬 Feedback button
 --
 -- Everyone else never sees this button. Even if they did, the server
 -- checks who's asking before doing anything.
@@ -25,6 +26,14 @@ function OwnerMenu.Init(gui, ui)
 	end
 	local make, button, label, round = ui.make, ui.button, ui.label, ui.round
 
+	local function run(action, ...)
+		local ok, message = OwnerAction:InvokeServer(action, ...)
+		if typeof(message) == "string" then
+			ui.showToast(message, if ok then Color3.fromRGB(200, 150, 255) else Color3.fromRGB(255, 140, 100))
+		end
+		return ok, message
+	end
+
 	local openButton = button(gui, "👑 Owner Menu", Color3.fromRGB(150, 60, 220), {
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.new(0, 12, 0.5, 0),
@@ -34,39 +43,71 @@ function OwnerMenu.Init(gui, ui)
 	local panel = make("Frame", {
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.new(0, 172, 0.5, 0),
-		Size = UDim2.fromOffset(390, 450),
+		Size = UDim2.fromOffset(400, 490),
 		BackgroundColor3 = Color3.fromRGB(30, 22, 45),
 		Visible = false,
 	}, gui)
 	round(panel, 16)
 	make("UIStroke", { Thickness = 2, Color = Color3.fromRGB(180, 110, 255) }, panel)
-	label(panel, { Text = "👑 Owner Menu", Position = UDim2.fromOffset(14, 8), Size = UDim2.new(1, -28, 0, 34),
+	label(panel, { Text = "👑 Owner Menu", Position = UDim2.fromOffset(14, 8), Size = UDim2.new(1, -28, 0, 32),
 		TextColor3 = Color3.fromRGB(230, 190, 255) })
 
-	-- Ore picker
-	local selectedLabel = label(panel, { Text = "Pick an ore:", Position = UDim2.fromOffset(14, 46), Size = UDim2.new(1, -28, 0, 22),
-		TextColor3 = Color3.fromRGB(200, 200, 215) })
-	local list = make("ScrollingFrame", {
-		Position = UDim2.fromOffset(14, 72),
-		Size = UDim2.new(1, -28, 0, 150),
-		BackgroundColor3 = Color3.fromRGB(20, 15, 30),
-		BorderSizePixel = 0,
-		ScrollBarThickness = 6,
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		CanvasSize = UDim2.new(),
-	}, panel)
-	round(list, 8)
-	make("UIGridLayout", { CellSize = UDim2.fromOffset(112, 30), CellPadding = UDim2.fromOffset(4, 4), SortOrder = Enum.SortOrder.LayoutOrder }, list)
-	make("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 4) }, list)
+	local function page()
+		return make("Frame", {
+			Position = UDim2.fromOffset(14, 86),
+			Size = UDim2.new(1, -28, 0, 392),
+			BackgroundTransparency = 1,
+			Visible = false,
+		}, panel)
+	end
+	local orePage, playerPage, feedbackPage = page(), page(), page()
+
+	local function box(parent, placeholder, text, position, size)
+		local textBox = make("TextBox", {
+			PlaceholderText = placeholder,
+			Text = text,
+			Position = position,
+			Size = size,
+			Font = Enum.Font.GothamBold,
+			TextSize = 16,
+			TextColor3 = Color3.new(1, 1, 1),
+			PlaceholderColor3 = Color3.fromRGB(150, 150, 165),
+			BackgroundColor3 = Color3.fromRGB(20, 15, 30),
+			ClearTextOnFocus = false,
+		}, parent)
+		round(textBox, 8)
+		return textBox
+	end
+	local function scroller(parent, position, size)
+		local list = make("ScrollingFrame", {
+			Position = position,
+			Size = size,
+			BackgroundColor3 = Color3.fromRGB(20, 15, 30),
+			BorderSizePixel = 0,
+			ScrollBarThickness = 6,
+			AutomaticCanvasSize = Enum.AutomaticSize.Y,
+			CanvasSize = UDim2.new(),
+		}, parent)
+		round(list, 8)
+		make("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 8) }, list)
+		return list
+	end
+
+	local purple = Color3.fromRGB(130, 70, 210)
+	local grey = Color3.fromRGB(80, 70, 100)
+
+	-- ORES TAB ---------------------------------------------------------------
+	local selectedLabel = label(orePage, { Text = "Pick an ore:", Size = UDim2.new(1, 0, 0, 22), TextColor3 = Color3.fromRGB(200, 200, 215) })
+	local oreList = scroller(orePage, UDim2.fromOffset(0, 26), UDim2.new(1, 0, 0, 150))
+	make("UIGridLayout", { CellSize = UDim2.fromOffset(112, 30), CellPadding = UDim2.fromOffset(4, 4), SortOrder = Enum.SortOrder.LayoutOrder }, oreList)
 
 	local selectedOre = nil
 	local oreButtons = {}
 	for i = #Config.Ores, 1, -1 do -- rarest first
 		local ore = Config.Ores[i]
-		local rarityColor = Config.RarityById[ore.rarity].color
-		local b = button(list, ore.name, Color3.fromRGB(55, 45, 75), {
+		local b = button(oreList, ore.name, Color3.fromRGB(55, 45, 75), {
 			LayoutOrder = #Config.Ores - i,
-			TextColor3 = rarityColor,
+			TextColor3 = Config.RarityById[ore.rarity].color,
 		})
 		oreButtons[ore.id] = b
 		b.Activated:Connect(function()
@@ -78,38 +119,12 @@ function OwnerMenu.Init(gui, ui)
 		end)
 	end
 
-	local function box(placeholder, text, position, size)
-		local textBox = make("TextBox", {
-			PlaceholderText = placeholder,
-			Text = text,
-			Position = position,
-			Size = size,
-			Font = Enum.Font.GothamBold,
-			TextSize = 18,
-			TextColor3 = Color3.new(1, 1, 1),
-			PlaceholderColor3 = Color3.fromRGB(150, 150, 165),
-			BackgroundColor3 = Color3.fromRGB(20, 15, 30),
-			ClearTextOnFocus = false,
-		}, panel)
-		round(textBox, 8)
-		return textBox
-	end
+	label(orePage, { Text = "Amount:", Position = UDim2.fromOffset(0, 186), Size = UDim2.fromOffset(80, 30), TextColor3 = Color3.fromRGB(200, 200, 215) })
+	local amountBox = box(orePage, "10", "10", UDim2.fromOffset(82, 186), UDim2.fromOffset(110, 30))
 
-	local function run(action, ...)
-		local ok, message = OwnerAction:InvokeServer(action, ...)
-		ui.showToast(message or "", if ok then Color3.fromRGB(200, 150, 255) else Color3.fromRGB(255, 140, 100))
-	end
-
-	-- Amount + ore actions
-	label(panel, { Text = "Amount:", Position = UDim2.fromOffset(14, 232), Size = UDim2.fromOffset(80, 30),
-		TextColor3 = Color3.fromRGB(200, 200, 215) })
-	local amountBox = box("10", "10", UDim2.fromOffset(96, 232), UDim2.fromOffset(110, 30))
-
-	local purple = Color3.fromRGB(130, 70, 210)
-	local rowY = 270
-	local give = button(panel, "Give to bag", purple, { Position = UDim2.fromOffset(14, rowY), Size = UDim2.fromOffset(116, 38) })
-	local place = button(panel, "Place blocks", purple, { Position = UDim2.fromOffset(137, rowY), Size = UDim2.fromOffset(116, 38) })
-	local preview = button(panel, "Cutscene", purple, { Position = UDim2.fromOffset(260, rowY), Size = UDim2.fromOffset(116, 38) })
+	local give = button(orePage, "Give to bag", purple, { Position = UDim2.fromOffset(0, 224), Size = UDim2.fromOffset(118, 38) })
+	local place = button(orePage, "Place blocks", purple, { Position = UDim2.fromOffset(127, 224), Size = UDim2.fromOffset(118, 38) })
+	local preview = button(orePage, "Cutscene", purple, { Position = UDim2.fromOffset(254, 224), Size = UDim2.fromOffset(118, 38) })
 	give.Activated:Connect(function()
 		run("give", selectedOre, amountBox.Text)
 	end)
@@ -121,15 +136,12 @@ function OwnerMenu.Init(gui, ui)
 		run("cutscene", selectedOre)
 	end)
 
-	-- Coins
-	local coinsBox = box("coins", "1000000", UDim2.fromOffset(14, 318), UDim2.fromOffset(200, 34))
-	local setCoins = button(panel, "💰 Set coins", Color3.fromRGB(220, 160, 30), { Position = UDim2.fromOffset(222, 318), Size = UDim2.fromOffset(154, 34) })
+	local coinsBox = box(orePage, "coins", "1000000", UDim2.fromOffset(0, 272), UDim2.fromOffset(210, 34))
+	local setCoins = button(orePage, "💰 Set my coins", Color3.fromRGB(220, 160, 30), { Position = UDim2.fromOffset(218, 272), Size = UDim2.fromOffset(154, 34) })
 	setCoins.Activated:Connect(function()
 		run("setCoins", coinsBox.Text)
 	end)
 
-	-- Other powers
-	local grey = Color3.fromRGB(80, 70, 100)
 	local actions = {
 		{ "🏆 Max upgrades", "maxUpgrades" },
 		{ "🗑️ Empty bag", "clearBag" },
@@ -139,14 +151,152 @@ function OwnerMenu.Init(gui, ui)
 	for i, info in ipairs(actions) do
 		local col = (i - 1) % 2
 		local row = math.floor((i - 1) / 2)
-		local b = button(panel, info[1], grey, {
-			Position = UDim2.fromOffset(14 + col * 185, 362 + row * 42),
-			Size = UDim2.fromOffset(177, 36),
+		local b = button(orePage, info[1], grey, {
+			Position = UDim2.fromOffset(col * 190, 316 + row * 40),
+			Size = UDim2.fromOffset(182, 34),
 		})
 		b.Activated:Connect(function()
 			run(info[2])
 		end)
 	end
+
+	-- PLAYERS TAB --------------------------------------------------------------
+	label(playerPage, { Text = "Player name:", Size = UDim2.new(1, 0, 0, 22), TextColor3 = Color3.fromRGB(200, 200, 215) })
+	local nameBox = box(playerPage, "type a name, or tap one below", "", UDim2.fromOffset(0, 24), UDim2.new(1, 0, 0, 32))
+	label(playerPage, { Text = "In this server:", Position = UDim2.fromOffset(0, 62), Size = UDim2.new(1, 0, 0, 20), TextColor3 = Color3.fromRGB(170, 170, 190) })
+	local onlineList = scroller(playerPage, UDim2.fromOffset(0, 84), UDim2.new(1, 0, 0, 92))
+	make("UIGridLayout", { CellSize = UDim2.fromOffset(118, 28), CellPadding = UDim2.fromOffset(4, 4) }, onlineList)
+
+	local function refreshOnline()
+		for _, child in ipairs(onlineList:GetChildren()) do
+			if child:IsA("TextButton") then
+				child:Destroy()
+			end
+		end
+		local ok, names = OwnerAction:InvokeServer("players")
+		if ok and type(names) == "table" then
+			for _, name in ipairs(names) do
+				local b = button(onlineList, name, Color3.fromRGB(55, 45, 75), {})
+				b.Activated:Connect(function()
+					nameBox.Text = name
+				end)
+			end
+		end
+	end
+
+	label(playerPage, { Text = "Gift (uses the ore picked on the Ores tab):", Position = UDim2.fromOffset(0, 184), Size = UDim2.new(1, 0, 0, 20),
+		TextColor3 = Color3.fromRGB(170, 170, 190) })
+	local giftAmountBox = box(playerPage, "amount", "1", UDim2.fromOffset(0, 208), UDim2.fromOffset(110, 32))
+	local giftOre = button(playerPage, "🎁 Gift ore", Color3.fromRGB(200, 90, 170), { Position = UDim2.fromOffset(118, 208), Size = UDim2.fromOffset(122, 32) })
+	local giftCoins = button(playerPage, "🎁 Gift coins", Color3.fromRGB(220, 160, 30), { Position = UDim2.fromOffset(248, 208), Size = UDim2.fromOffset(124, 32) })
+	giftOre.Activated:Connect(function()
+		run("giftOre", nameBox.Text, selectedOre, giftAmountBox.Text)
+	end)
+	giftCoins.Activated:Connect(function()
+		run("giftCoins", nameBox.Text, giftAmountBox.Text)
+	end)
+
+	local reasonBox = box(playerPage, "reason (optional)", "", UDim2.fromOffset(0, 256), UDim2.new(1, 0, 0, 32))
+	local red = Color3.fromRGB(210, 70, 70)
+	local kick = button(playerPage, "👢 Kick", red, { Position = UDim2.fromOffset(0, 298), Size = UDim2.fromOffset(118, 36) })
+	local ban = button(playerPage, "⛔ Ban", Color3.fromRGB(150, 30, 40), { Position = UDim2.fromOffset(127, 298), Size = UDim2.fromOffset(118, 36) })
+	local unban = button(playerPage, "✅ Unban", Color3.fromRGB(60, 160, 90), { Position = UDim2.fromOffset(254, 298), Size = UDim2.fromOffset(118, 36) })
+	kick.Activated:Connect(function()
+		run("kick", nameBox.Text, reasonBox.Text)
+		task.wait(0.5)
+		refreshOnline()
+	end)
+	-- Banning asks for a second tap, just in case
+	local banArmed = false
+	ban.Activated:Connect(function()
+		if not banArmed then
+			banArmed = true
+			ban.Text = "Tap to confirm"
+			task.delay(3, function()
+				banArmed = false
+				ban.Text = "⛔ Ban"
+			end)
+			return
+		end
+		banArmed = false
+		ban.Text = "⛔ Ban"
+		run("ban", nameBox.Text, reasonBox.Text)
+		task.wait(0.5)
+		refreshOnline()
+	end)
+	unban.Activated:Connect(function()
+		run("unban", nameBox.Text)
+	end)
+	label(playerPage, { Text = "Bans last forever until you unban. Unban works even when they're offline.",
+		Position = UDim2.fromOffset(0, 342), Size = UDim2.new(1, 0, 0, 36), TextScaled = false, TextSize = 13, TextWrapped = true,
+		Font = Enum.Font.GothamMedium, TextColor3 = Color3.fromRGB(160, 160, 180) })
+
+	-- FEEDBACK TAB ---------------------------------------------------------------
+	local refresh = button(feedbackPage, "🔄 Refresh", grey, { Size = UDim2.fromOffset(130, 30) })
+	local feedbackCount = label(feedbackPage, { Text = "", Position = UDim2.fromOffset(140, 0), Size = UDim2.new(1, -140, 0, 30),
+		TextColor3 = Color3.fromRGB(170, 170, 190) })
+	local feedbackList = scroller(feedbackPage, UDim2.fromOffset(0, 38), UDim2.new(1, 0, 0, 350))
+	make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, feedbackList)
+
+	local function escape(text)
+		return (tostring(text):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
+	end
+	local function loadFeedback()
+		for _, child in ipairs(feedbackList:GetChildren()) do
+			if child:IsA("TextLabel") then
+				child:Destroy()
+			end
+		end
+		local ok, list = OwnerAction:InvokeServer("feedback")
+		if not ok or type(list) ~= "table" then
+			feedbackCount.Text = "Couldn't load feedback."
+			return
+		end
+		feedbackCount.Text = if #list == 0 then "No feedback yet." else (#list .. " message" .. (if #list == 1 then "" else "s"))
+		for i, entry in ipairs(list) do
+			label(feedbackList, {
+				Text = ("<b>%s</b>  <font color=\"#a0a0b4\">%s</font>\n%s"):format(escape(entry.name or "?"),
+					os.date("%d %b %Y, %H:%M", entry.at or 0), escape(entry.text or "")),
+				RichText = true,
+				LayoutOrder = i,
+				Size = UDim2.new(1, 0, 0, 0),
+				AutomaticSize = Enum.AutomaticSize.Y,
+				TextScaled = false,
+				TextSize = 14,
+				TextWrapped = true,
+				Font = Enum.Font.GothamMedium,
+				TextColor3 = Color3.fromRGB(230, 230, 240),
+			})
+		end
+	end
+	refresh.Activated:Connect(loadFeedback)
+
+	-- TABS -------------------------------------------------------------------------
+	local tabs = {
+		{ "⛏️ Ores", orePage },
+		{ "👥 Players", playerPage, refreshOnline },
+		{ "💬 Feedback", feedbackPage, loadFeedback },
+	}
+	local tabButtons = {}
+	local function show(index)
+		for i, tab in ipairs(tabs) do
+			tab[2].Visible = i == index
+			tabButtons[i].BackgroundColor3 = if i == index then Color3.fromRGB(150, 80, 230) else Color3.fromRGB(60, 50, 85)
+		end
+		if tabs[index][3] then
+			task.spawn(tabs[index][3])
+		end
+	end
+	for i, tab in ipairs(tabs) do
+		tabButtons[i] = button(panel, tab[1], Color3.fromRGB(60, 50, 85), {
+			Position = UDim2.fromOffset(14 + (i - 1) * 126, 46),
+			Size = UDim2.fromOffset(120, 32),
+		})
+		tabButtons[i].Activated:Connect(function()
+			show(i)
+		end)
+	end
+	show(1)
 
 	openButton.Activated:Connect(function()
 		panel.Visible = not panel.Visible

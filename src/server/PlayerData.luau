@@ -36,7 +36,8 @@ local function newData()
 		totalMined = 0,
 		totalEarned = 0, -- every coin ever earned from selling
 		harvests = 0, -- how many times you've harvested on the farm
-		multiplier = 1, -- which coin multiplier you own (1 = 1x)
+		rebirths = 0, -- each rebirth makes every sale worth 0.5x more
+		tradesOn = true, -- can other players send you trade requests?
 		inventory = {}, -- e.g. { Coal = 3, Gold = 1 }
 		mined = {}, -- everything you've EVER mined, e.g. { Gold = 120 }
 		achievements = {}, -- e.g. { Gold100 = true }
@@ -85,7 +86,7 @@ function PlayerData.Load(player)
 	end
 	data.pickaxe = math.clamp(data.pickaxe, 1, #Config.Pickaxes)
 	data.backpack = math.clamp(data.backpack, 1, #Config.Backpacks)
-	data.multiplier = math.clamp(data.multiplier, 1, #Config.Multipliers)
+	data.multiplier = nil -- the old coin multiplier upgrade was replaced by rebirths
 
 	-- The player might have left while we were loading.
 	if player.Parent == nil then
