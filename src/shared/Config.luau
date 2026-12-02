@@ -16,7 +16,7 @@ Config.OWNER_NAMES = { "asvgcxz" }
 Config.BLOCK_SIZE = 6 -- each block is a 6 x 6 x 6 stud cube
 Config.MINE_WIDTH = 16 -- blocks across (left/right)
 Config.MINE_LENGTH = 16 -- blocks across (forward/back)
-Config.MINE_DEPTH = 120 -- how many layers deep the mine goes
+Config.MINE_DEPTH = 500 -- how many layers deep the mine goes
 Config.MINE_RESET_SECONDS = 600 -- a fresh mine every 10 minutes
 
 -- MINING ---------------------------------------------------------------
@@ -43,6 +43,13 @@ Config.Rarities = {
 	{ id = "???", color = Color3.fromRGB(255, 255, 255) },
 	{ id = "Qurora", color = Color3.fromRGB(255, 150, 255), rainbow = true },
 	{ id = "Funky", color = Color3.fromRGB(255, 200, 60), rainbow = true },
+	{ id = "Primordial", color = Color3.fromRGB(255, 110, 40), rainbow = true },
+}
+
+-- Which cutscene each rarity gets (used for the new gems below)
+Config.CutsceneForRarity = {
+	Rare = "rare", Epic = "epic", Legendary = "legendary", Mythic = "mythic", Secret = "secret",
+	["???"] = "unknown", Qurora = "qurora", Funky = "funky", Primordial = "primordial",
 }
 
 -- ORES -----------------------------------------------------------------
@@ -66,7 +73,15 @@ Config.Ores = {
 	{ id = "DeepRock", name = "Deep Rock", rarity = "Common", color = Color3.fromRGB(58, 56, 72), material = Enum.Material.Basalt,
 		hardness = 4, value = 3, minDepth = 50, maxDepth = 95, weight = 100 },
 	{ id = "AbyssRock", name = "Abyss Rock", rarity = "Common", color = Color3.fromRGB(42, 30, 60), material = Enum.Material.Basalt,
-		hardness = 6, value = 5, minDepth = 85, maxDepth = 120, weight = 100 },
+		hardness = 6, value = 5, minDepth = 85, maxDepth = 150, weight = 100 },
+	{ id = "MagmaRock", name = "Magma Rock", rarity = "Common", color = Color3.fromRGB(95, 35, 20), material = Enum.Material.CrackedLava,
+		hardness = 10, value = 8, minDepth = 140, maxDepth = 250, weight = 100 },
+	{ id = "FrostRock", name = "Frost Rock", rarity = "Common", color = Color3.fromRGB(150, 200, 230), material = Enum.Material.Glacier,
+		hardness = 15, value = 12, minDepth = 240, maxDepth = 350, weight = 100 },
+	{ id = "VoidStone", name = "Void Stone", rarity = "Common", color = Color3.fromRGB(28, 18, 45), material = Enum.Material.Slate,
+		hardness = 22, value = 18, minDepth = 340, maxDepth = 450, weight = 100 },
+	{ id = "CosmicRock", name = "Cosmic Rock", rarity = "Common", color = Color3.fromRGB(20, 25, 70), material = Enum.Material.Basalt,
+		hardness = 30, value = 25, minDepth = 440, maxDepth = 500, weight = 100 },
 
 	-- Ores
 	{ id = "Coal", name = "Coal", rarity = "Common", color = Color3.fromRGB(28, 28, 30), material = Enum.Material.Slate, style = "ore",
@@ -112,6 +127,88 @@ Config.Ores = {
 	{ id = "TikiTikiFunk", name = "Tiki Tiki Funk", rarity = "Funky", color = Color3.fromRGB(255, 170, 40), material = Enum.Material.Neon, style = "gem",
 		hardness = 120, value = 1500000, minDepth = 115, weight = 0.002, cutscene = "tiki", hotbar = true, shape = "tiki" },
 }
+
+-- THE DEEP GEMS (layers 20 to 500) ----------------------------------------------
+-- { id, name, rarity, colour, shape (false = an ore with chunks), deepest-start layer,
+--   weight, value, hardness, extras }
+-- extras can include: rainbow = true, glitch = true, size = "Very Big" (always that size)
+local DEEP_GEMS = {
+	{ "Tin", "Tin", "Uncommon", { 190, 190, 200 }, false, 20, 9, 15, 5 },
+	{ "Silver", "Silver", "Rare", { 220, 225, 235 }, false, 40, 5, 70, 10 },
+	{ "Cobalt", "Cobalt", "Uncommon", { 60, 90, 220 }, false, 60, 8, 35, 9 },
+	{ "Topaz", "Topaz", "Rare", { 255, 180, 60 }, "spikes", 60, 3, 150, 15 },
+	{ "Amethyst", "Amethyst", "Rare", { 170, 90, 255 }, "spikes", 70, 3, 160, 15 },
+	{ "Obsidian", "Obsidian", "Rare", { 45, 25, 60 }, false, 90, 5, 90, 14 },
+	{ "Aquamarine", "Aquamarine", "Epic", { 90, 230, 240 }, "diamond", 130, 2, 450, 22 },
+	{ "Platinum", "Platinum", "Epic", { 230, 230, 215 }, false, 150, 3, 400, 25 },
+	{ "Moonstone", "Moonstone", "Epic", { 220, 230, 255 }, "crescent", 160, 1.6, 600, 26 },
+	{ "ThunderShard", "Thunder Shard", "Epic", { 255, 240, 80 }, "bolt", 180, 1.4, 750, 28 },
+	{ "Mythril", "Mythril", "Epic", { 120, 240, 220 }, false, 200, 2.5, 700, 32 },
+	{ "MagmaCore", "Magma Core", "Legendary", { 255, 80, 20 }, "flame", 160, 0.9, 2200, 38 },
+	{ "JungleLeaf", "Jungle Leaf Gem", "Legendary", { 80, 220, 80 }, "leaf", 200, 0.8, 2600, 40 },
+	{ "CubeOfOrder", "Cube of Order", "Legendary", { 100, 200, 255 }, "cube", 220, 0.7, 3000, 42 },
+	{ "FrostbiteCrystal", "Frostbite Crystal", "Legendary", { 160, 230, 255 }, "snowflake", 250, 0.8, 2500, 40 },
+	{ "Adamantite", "Adamantite", "Legendary", { 200, 40, 80 }, false, 300, 1.5, 2000, 45 },
+	{ "Sunstone", "Sunstone", "Mythic", { 255, 200, 40 }, "star", 200, 0.25, 8000, 50 },
+	{ "GalaxySpiral", "Galaxy Spiral", "Mythic", { 150, 80, 255 }, "spiral", 260, 0.2, 10000, 55 },
+	{ "MeteorHeart", "Meteor Heart", "Mythic", { 255, 120, 60 }, "orb", 280, 0.2, 11000, 58 },
+	{ "KrakenPearl", "Kraken Pearl", "Mythic", { 40, 160, 200 }, "pearl", 300, 0.18, 13000, 60 },
+	{ "BloodMoon", "Blood Moon", "Secret", { 220, 20, 40 }, "crescent", 300, 0.05, 40000, 70 },
+	{ "StormEye", "Storm Eye", "Secret", { 120, 200, 255 }, "eye", 320, 0.045, 45000, 72 },
+	{ "WyvernFang", "Wyvern Fang", "Secret", { 160, 255, 90 }, "fang", 330, 0.04, 50000, 75 },
+	{ "FrozenStar", "Frozen Star", "Secret", { 200, 240, 255 }, "star", 350, 0.04, 55000, 78 },
+	{ "BlackHole", "Black Hole", "???", { 25, 10, 45 }, "orb", 380, 0.012, 150000, 90 },
+	{ "GlitchCube", "Glitch Cube", "???", { 255, 40, 200 }, "cube", 390, 0.011, 160000, 92, { glitch = true } },
+	{ "TimeSpiral", "Time Spiral", "???", { 255, 220, 120 }, "spiral", 400, 0.01, 180000, 95 },
+	{ "GhostCrown", "Ghost Crown", "???", { 200, 255, 240 }, "crown", 410, 0.009, 200000, 98 },
+	{ "CelestialHeart", "Celestial Heart", "Qurora", { 255, 200, 255 }, "heart", 400, 0.004, 800000, 110, { rainbow = true } },
+	{ "SolarFlare", "Solar Flare", "Qurora", { 255, 220, 60 }, "flame", 420, 0.0035, 900000, 115 },
+	{ "LunarEclipse", "Lunar Eclipse", "Qurora", { 90, 60, 160 }, "crescent", 430, 0.003, 1000000, 120 },
+	{ "InfinityRing", "Infinity Ring", "Qurora", { 255, 255, 255 }, "ring", 440, 0.003, 1100000, 125, { rainbow = true } },
+	{ "DiscoDiamond", "Disco Diamond", "Funky", { 255, 120, 255 }, "diamond", 440, 0.0012, 4000000, 140, { rainbow = true } },
+	{ "GrooveOrb", "Groove Orb", "Funky", { 120, 255, 200 }, "orb", 450, 0.001, 4500000, 145, { rainbow = true } },
+	{ "BoogieBolt", "Boogie Bolt", "Funky", { 255, 255, 120 }, "bolt", 455, 0.001, 5000000, 150, { rainbow = true } },
+	{ "AmberFossil", "Amber Fossil", "Primordial", { 255, 170, 40 }, "pearl", 460, 0.0005, 12000000, 170 },
+	{ "RaptorClaw", "Raptor Claw", "Primordial", { 240, 230, 200 }, "fang", 470, 0.0004, 15000000, 180 },
+	{ "DinoEgg", "Ancient Dino Egg", "Primordial", { 120, 200, 120 }, "pearl", 475, 0.0004, 18000000, 190 },
+	{ "VolcanoHeart", "Volcano Heart", "Primordial", { 255, 60, 20 }, "flame", 480, 0.0003, 20000000, 200 },
+	{ "CrownTRex", "Crown T-Rex", "Primordial", { 255, 200, 40 }, "trex", 490, 0.0002, 100000000, 250, { size = "Very Big", cutscene = "trex" } },
+}
+for _, g in ipairs(DEEP_GEMS) do
+	local extras = g[10] or {}
+	table.insert(Config.Ores, {
+		id = g[1], name = g[2], rarity = g[3], color = Color3.fromRGB(g[4][1], g[4][2], g[4][3]),
+		material = if g[5] then Enum.Material.Neon else Enum.Material.Metal,
+		style = if g[5] then "gem" else "ore",
+		shape = if g[5] and g[5] ~= "spikes" then g[5] else nil,
+		minDepth = g[6], weight = g[7], value = g[8], hardness = g[9],
+		cutscene = extras.cutscene or Config.CutsceneForRarity[g[3]],
+		hotbar = true, rainbow = extras.rainbow, glitch = extras.glitch, size = extras.size,
+	})
+end
+
+-- SIZES (rolled every time you mine an ore or gem) ---------------------------------
+-- Bigger finds pay bonus coins straight away: Big = 2x its value, Huge = 4x...
+Config.Sizes = {
+	{ id = "Small", scale = 0.75, multiplier = 1, weight = 25 },
+	{ id = "Medium", scale = 1, multiplier = 1, weight = 45 },
+	{ id = "Big", scale = 1.25, multiplier = 2, weight = 18 },
+	{ id = "Huge", scale = 1.6, multiplier = 4, weight = 9 },
+	{ id = "Very Big", scale = 2, multiplier = 8, weight = 3 },
+}
+
+-- MUTATIONS (a rare extra roll on top of the size) --------------------------------
+-- chance = how often it happens normally (0.03 = 3%). "Admin" only appears during
+-- the owner's Mutation Event or when the owner spawns it.
+Config.Mutations = {
+	{ id = "Golden", multiplier = 2, chance = 0.03, color = Color3.fromRGB(255, 210, 60) },
+	{ id = "Diamond", multiplier = 3, chance = 0.01, color = Color3.fromRGB(170, 240, 255) },
+	{ id = "Rainbow", multiplier = 5, chance = 0.003, color = Color3.fromRGB(255, 120, 255) },
+	{ id = "Galaxy", multiplier = 10, chance = 0.001, color = Color3.fromRGB(120, 90, 255) },
+	{ id = "Admin", multiplier = 50, chance = 0, eventChance = 0.05, color = Color3.fromRGB(255, 60, 60) },
+}
+Config.MUTATION_EVENT_BOOST = 15 -- during a Mutation Event, mutations are this many times more likely
+Config.EVENT_DEFAULT_MINUTES = 5
 
 -- PICKAXES (bought in order, one after another) --------------------------
 -- power    = damage per hit
@@ -173,6 +270,16 @@ Config.Pickaxes = {
 		tipColor = Color3.fromRGB(60, 255, 120),
 		handleColor = Color3.fromRGB(110, 60, 30), handleMaterial = Enum.Material.Wood,
 		gripColor = Color3.fromRGB(255, 60, 160), gemColor = Color3.fromRGB(80, 220, 255), sparkles = true },
+	{ name = "Fossil Pickaxe", power = 700, cooldown = 0.065, price = 150000000,
+		headColor = Color3.fromRGB(240, 230, 200), headMaterial = Enum.Material.Marble,
+		tipColor = Color3.fromRGB(255, 170, 40),
+		handleColor = Color3.fromRGB(90, 60, 30), handleMaterial = Enum.Material.Wood,
+		gripColor = Color3.fromRGB(60, 120, 60), gemColor = Color3.fromRGB(255, 170, 40), sparkles = true },
+	{ name = "Crown Pickaxe", power = 1200, cooldown = 0.06, price = 600000000,
+		headColor = Color3.fromRGB(255, 200, 40), headMaterial = Enum.Material.Neon,
+		tipColor = Color3.fromRGB(255, 255, 255),
+		handleColor = Color3.fromRGB(120, 20, 30), handleMaterial = Enum.Material.Fabric,
+		gripColor = Color3.fromRGB(255, 255, 255), gemColor = Color3.fromRGB(255, 40, 80), sparkles = true },
 }
 
 -- BACKPACKS (how many blocks you can carry before you must sell) ---------
@@ -184,6 +291,8 @@ Config.Backpacks = {
 	{ name = "Mega Pack", capacity = 600, price = 6000 },
 	{ name = "Bottomless Bag", capacity = 1500, price = 25000 },
 	{ name = "Endless Vault", capacity = 4000, price = 120000 },
+	{ name = "Galaxy Vault", capacity = 10000, price = 2000000 },
+	{ name = "Dino Den", capacity = 25000, price = 50000000 },
 }
 
 -- REBIRTH ------------------------------------------------------------------
@@ -214,14 +323,14 @@ Config.FARM_HARVEST_MIN = 2
 Config.FARM_HARVEST_MAX = 3
 Config.GrowSeconds = { -- by rarity: rarer gems take longer to grow
 	Uncommon = 30, Rare = 60, Epic = 90, Legendary = 150,
-	Mythic = 240, Secret = 360, ["???"] = 480, Qurora = 600, Funky = 900,
+	Mythic = 240, Secret = 360, ["???"] = 480, Qurora = 600, Funky = 900, Primordial = 1200,
 }
 
 -- ACHIEVEMENTS -------------------------------------------------------------
 -- kind = "ore"    -> mine `goal` of the ore `ore`
 -- kind = "rarity" -> mine `goal` of anything with rarity `rarity`
 -- kind = "stat"   -> reach `goal` in the stat `stat`
---                    (totalMined, bestDepth, totalEarned, harvests or rebirths)
+--                    (totalMined, bestDepth, totalEarned, harvests, rebirths or mutations)
 -- reward = coins you get; title = a name tag you can wear above your head
 Config.Achievements = {
 	{ id = "FirstSparkle", name = "First Sparkle", kind = "rarity", rarity = "Epic", goal = 1, reward = 500 },
@@ -243,6 +352,11 @@ Config.Achievements = {
 	{ id = "Funky1", name = "TIKI TIKI FUNK!", kind = "rarity", rarity = "Funky", goal = 1, reward = 5000000, title = "🎵 Tiki Tiki Funky 🎵" },
 	{ id = "Reborn1", name = "Born Again", kind = "stat", stat = "rebirths", goal = 1, reward = 50000, title = "Reborn" },
 	{ id = "Reborn5", name = "Phoenix Rising", kind = "stat", stat = "rebirths", goal = 5, reward = 500000, title = "Phoenix" },
+	{ id = "Depth250", name = "Into the Magma", kind = "stat", stat = "bestDepth", goal = 250, reward = 250000, title = "Lava Walker" },
+	{ id = "Depth500", name = "The Very Bottom", kind = "stat", stat = "bestDepth", goal = 500, reward = 5000000, title = "Core Digger" },
+	{ id = "Mutant50", name = "Mutant Collector", kind = "stat", stat = "mutations", goal = 50, reward = 500000, title = "Mutant" },
+	{ id = "Primordial1", name = "Fossil Hunter", kind = "rarity", rarity = "Primordial", goal = 1, reward = 10000000, title = "Fossil Hunter" },
+	{ id = "CrownTRex1", name = "KING OF EVERYTHING", kind = "ore", ore = "CrownTRex", goal = 1, reward = 100000000, title = "👑 T-REX KING 👑" },
 }
 
 -- Quick lookups ----------------------------------------------------------
@@ -258,6 +372,15 @@ Config.RarityById = {}
 for i, rarity in ipairs(Config.Rarities) do
 	Config.RarityRank[rarity.id] = i
 	Config.RarityById[rarity.id] = rarity
+end
+
+Config.SizeById = {}
+for _, size in ipairs(Config.Sizes) do
+	Config.SizeById[size.id] = size
+end
+Config.MutationById = {}
+for _, mutation in ipairs(Config.Mutations) do
+	Config.MutationById[mutation.id] = mutation
 end
 
 Config.AchievementById = {}

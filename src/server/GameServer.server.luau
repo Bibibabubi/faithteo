@@ -45,6 +45,7 @@ local ChatAnnounce = newRemote("RemoteEvent", "ChatAnnounce") -- server: "post t
 local ViewInventory = newRemote("RemoteFunction", "ViewInventory") -- client: "show me this player's stuff"
 local SetTradesOn = newRemote("RemoteEvent", "SetTradesOn") -- client: "turn my trade requests on/off"
 local SendFeedback = newRemote("RemoteFunction", "SendFeedback") -- client: "here's my feedback"
+local EventState = newRemote("RemoteEvent", "EventState") -- server: "these events are running"
 local tradeRemotes = {}
 for _, name in ipairs({ "TradeRequest", "TradeInvite", "TradeRespond", "TradeUpdate", "TradeSetOffer", "TradeAccept", "TradeCancel" }) do
 	tradeRemotes[name] = newRemote("RemoteEvent", name)
@@ -75,6 +76,87 @@ local function announceInChat(text, color)
 	ChatAnnounce:FireAllClients(text, (color or Color3.new(1, 1, 1)):ToHex())
 end
 
+-- OWNER EVENTS: Mutation Event and Luck boost ---------------------------------
+-- Times use the server clock everyone shares, so the countdowns match.
+local events = { mutationEndsAt = 0, luckEndsAt = 0, luck = 1 }
+
+local function now()
+	return workspace:GetServerTimeNow()
+end
+
+local function mutationEventOn()
+	return now() < events.mutationEndsAt
+end
+
+local function sendEvents(player)
+	local state = {
+		mutationEndsAt = if mutationEventOn() then events.mutationEndsAt else nil,
+		luckEndsAt = if events.luck > 1 then events.luckEndsAt else nil,
+		luck = events.luck,
+	}
+	if player then
+		EventState:FireClient(player, state)
+	else
+		EventState:FireAllClients(state)
+	end
+end
+
+-- SIZES AND MUTATIONS ------------------------------------------------------------
+-- forcedSize / forcedMutation come from blocks the owner placed.
+-- forcedMutation "None" means "definitely no mutation".
+local function rollSize(ore, forcedSize)
+	if forcedSize and Config.SizeById[forcedSize] then
+		return Config.SizeById[forcedSize]
+	end
+	if ore.size and Config.SizeById[ore.size] then
+		return Config.SizeById[ore.size] -- e.g. the Crown T-Rex is always Very Big
+	end
+	local total = 0
+	for _, size in ipairs(Config.Sizes) do
+		total += size.weight
+	end
+	local roll = math.random() * total
+	for _, size in ipairs(Config.Sizes) do
+		roll -= size.weight
+		if roll <= 0 then
+			return size
+		end
+	end
+	return Config.SizeById.Medium
+end
+
+local function rollMutation(forcedMutation)
+	if forcedMutation == "None" then
+		return nil
+	end
+	if forcedMutation and Config.MutationById[forcedMutation] then
+		return Config.MutationById[forcedMutation]
+	end
+	local eventOn = mutationEventOn()
+	local boost = if eventOn then Config.MUTATION_EVENT_BOOST else 1
+	for i = #Config.Mutations, 1, -1 do -- rarest first
+		local mutation = Config.Mutations[i]
+		local chance = mutation.chance * boost + (if eventOn then mutation.eventChance or 0 else 0)
+		if math.random() < chance then
+			return mutation
+		end
+	end
+	return nil
+end
+
+-- "Huge Golden Ruby"
+local function describeFind(ore, size, mutation)
+	local words = {}
+	if size and size.id ~= "Medium" then
+		table.insert(words, size.id)
+	end
+	if mutation then
+		table.insert(words, mutation.id)
+	end
+	table.insert(words, ore.name)
+	return table.concat(words, " ")
+end
+
 local function pushState(player)
 	local data = PlayerData.Get(player)
 	if not data then
@@ -93,6 +175,7 @@ local function pushState(player)
 		totalMined = data.totalMined,
 		totalEarned = data.totalEarned,
 		harvests = data.harvests,
+		mutations = data.mutations,
 		mined = data.mined,
 		achievements = data.achievements,
 		title = data.title,
@@ -443,13 +526,34 @@ MineBlock.OnServerEvent:Connect(function(player, part)
 	local blockPosition = part.Position
 	local blockColor = part.Color
 	local depth = part:GetAttribute("GridY")
+	local forcedSize, forcedMutation = part:GetAttribute("ForceSize"), part:GetAttribute("ForceMutation")
 	local broken, ore = MineGenerator.Damage(part, pickaxe.power)
 	if not broken then
 		return
 	end
 
+	-- Ores and gems get a random size and maybe a mutation. Bigger and
+	-- mutated finds pay bonus coins straight away.
+	local size, mutation = Config.SizeById.Medium, nil
+	local findInfo = nil
+	if ore.style then
+		size = rollSize(ore, forcedSize)
+		mutation = rollMutation(forcedMutation)
+		local bonus = math.floor(ore.value * (size.multiplier * (if mutation then mutation.multiplier else 1) - 1) * multiplierOf(data))
+		if bonus > 0 then
+			data.coins += bonus
+			data.totalEarned += bonus
+		end
+		if mutation then
+			data.mutations += 1
+		end
+		if size.multiplier > 1 or mutation then
+			findInfo = { name = describeFind(ore, size, mutation), bonus = bonus, size = size.id, mutation = mutation and mutation.id }
+		end
+	end
+
 	-- Crumbs fly out in the ore's colour (or the rock's colour for plain rock)
-	BlockBroken:FireClient(player, blockPosition, if ore.style then ore.color else blockColor)
+	BlockBroken:FireClient(player, blockPosition, if ore.style then ore.color else blockColor, findInfo)
 
 	data.inventory[ore.id] = (data.inventory[ore.id] or 0) + 1
 	data.totalMined += 1
@@ -463,7 +567,7 @@ MineBlock.OnServerEvent:Connect(function(player, part)
 	end
 
 	if ore.cutscene then
-		RareFind:FireClient(player, ore.id, blockPosition)
+		RareFind:FireClient(player, ore.id, blockPosition, size.id, mutation and mutation.id)
 	end
 	-- Secret and rarer finds get a big banner for everyone in the server
 	if Config.RarityRank[ore.rarity] >= Config.RarityRank.Secret then
@@ -471,7 +575,9 @@ MineBlock.OnServerEvent:Connect(function(player, part)
 	end
 	-- Legendary and rarer finds are posted in the chat
 	if Config.RarityRank[ore.rarity] >= Config.RarityRank[Config.CHAT_ANNOUNCE_RARITY] then
-		announceInChat(("💎 %s found a %s! (%s)"):format(player.Name, ore.name, ore.rarity), Config.RarityById[ore.rarity].color)
+		announceInChat(("💎 %s found a %s! (%s)"):format(player.Name, describeFind(ore, size, mutation), ore.rarity), Config.RarityById[ore.rarity].color)
+	elseif mutation and mutation.multiplier >= 5 then
+		announceInChat(("🧬 %s found a %s!"):format(player.Name, describeFind(ore, size, mutation)), mutation.color)
 	end
 
 	if ore.hotbar then
@@ -820,7 +926,63 @@ function ownerActions.feedback()
 	return true, Admin.GetFeedback()
 end
 
-function ownerActions.give(player, data, oreId, amount)
+-- ADMIN ABUSE EVENTS (everyone in the server benefits) -------------------------------
+local function eventMinutes(minutes)
+	return math.clamp(tonumber(minutes) or Config.EVENT_DEFAULT_MINUTES, 0.5, 120)
+end
+
+function ownerActions.mutationEvent(player, _, minutes)
+	minutes = eventMinutes(minutes)
+	events.mutationEndsAt = now() + minutes * 60
+	sendEvents()
+	Notify:FireAllClients(("🧬 MUTATION EVENT for %s minutes! Ores mutate way more often!"):format(tostring(minutes)), Color3.fromRGB(255, 120, 255))
+	announceInChat(("🧬 %s started a MUTATION EVENT for %s minutes!"):format(player.Name, tostring(minutes)), Color3.fromRGB(255, 120, 255))
+	return true, "Mutation Event started!"
+end
+
+function ownerActions.luckEvent(player, _, multiplier, minutes)
+	minutes = eventMinutes(minutes)
+	events.luck = math.clamp(math.floor(tonumber(multiplier) or 5), 2, 100)
+	events.luckEndsAt = now() + minutes * 60
+	MineGenerator.SetLuck(events.luck)
+	sendEvents()
+	Notify:FireAllClients(("🍀 LUCK x%d for %s minutes! Rare gems everywhere!"):format(events.luck, tostring(minutes)), Color3.fromRGB(120, 255, 140))
+	announceInChat(("🍀 %s started LUCK x%d for %s minutes!"):format(player.Name, events.luck, tostring(minutes)), Color3.fromRGB(120, 255, 140))
+	return true, ("Luck x%d started!"):format(events.luck)
+end
+
+function ownerActions.stopEvents()
+	events.mutationEndsAt = 0
+	events.luckEndsAt = 0
+	events.luck = 1
+	MineGenerator.SetLuck(1)
+	sendEvents()
+	Notify:FireAllClients("The events are over.")
+	return true, "All events stopped."
+end
+
+-- Ends the Luck event when its time runs out (new blocks go back to normal)
+task.spawn(function()
+	while true do
+		task.wait(1)
+		if events.luck > 1 and now() >= events.luckEndsAt then
+			events.luck = 1
+			MineGenerator.SetLuck(1)
+			sendEvents()
+			Notify:FireAllClients("🍀 The Luck event is over.")
+		end
+	end
+end)
+
+-- The Owner Menu sends "Random" when no size/mutation is picked
+local function pickedSize(sizeId)
+	return if Config.SizeById[sizeId] then sizeId else nil
+end
+local function pickedMutation(mutationId)
+	return if mutationId == "None" or Config.MutationById[mutationId] then mutationId else nil
+end
+
+function ownerActions.give(player, data, oreId, amount, sizeId, mutationId)
 	local ore = Config.OreById[oreId]
 	amount = math.clamp(math.floor(tonumber(amount) or 1), 1, 100000)
 	if not ore then
@@ -828,10 +990,18 @@ function ownerActions.give(player, data, oreId, amount)
 	end
 	data.inventory[ore.id] = (data.inventory[ore.id] or 0) + amount
 	syncHotbar(player)
+	-- A picked size or mutation pays its bonus coins, just like mining one
+	local size = Config.SizeById[pickedSize(sizeId) or "Medium"]
+	local mutation = Config.MutationById[pickedMutation(mutationId) or ""]
+	local bonus = math.floor(ore.value * (size.multiplier * (if mutation then mutation.multiplier else 1) - 1) * multiplierOf(data)) * amount
+	if bonus > 0 then
+		data.coins += bonus
+		return true, ("Gave you %d %s (+%d bonus coins)."):format(amount, describeFind(ore, size, mutation), bonus)
+	end
 	return true, ("Gave you %d %s."):format(amount, ore.name)
 end
 
-function ownerActions.place(player, data, oreId, amount)
+function ownerActions.place(player, data, oreId, amount, sizeId, mutationId)
 	local ore = Config.OreById[oreId]
 	amount = math.clamp(math.floor(tonumber(amount) or 1), 1, 25)
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -848,7 +1018,7 @@ function ownerActions.place(player, data, oreId, amount)
 		local row = math.floor((i - 1) / columns)
 		local offset = Vector3.new((col - (columns - 1) / 2) * (size + 0.5), 0, -(10 + row * (size + 0.5)))
 		local spot = facing:PointToWorldSpace(offset)
-		MineGenerator.PlaceBlock(ore.id, Vector3.new(spot.X, root.Position.Y - 3 + size / 2, spot.Z))
+		MineGenerator.PlaceBlock(ore.id, Vector3.new(spot.X, root.Position.Y - 3 + size / 2, spot.Z), pickedSize(sizeId), pickedMutation(mutationId))
 	end
 	return true, ("Placed %d %s block%s. Mine them!"):format(amount, ore.name, if amount == 1 then "" else "s")
 end
@@ -958,6 +1128,7 @@ local function onPlayerAdded(player)
 	end
 	checkAchievements(player) -- in case Config gained new achievements they already qualify for
 	pushState(player)
+	sendEvents(player)
 end
 
 Players.PlayerAdded:Connect(onPlayerAdded)

@@ -26,6 +26,7 @@ local Buy = Remotes:WaitForChild("Buy")
 local Announce = Remotes:WaitForChild("Announce")
 local AchievementUnlocked = Remotes:WaitForChild("AchievementUnlocked")
 local EquipTitle = Remotes:WaitForChild("EquipTitle")
+local EventState = Remotes:WaitForChild("EventState")
 
 local player = Players.LocalPlayer
 local mouse = player:GetMouse()
@@ -44,6 +45,7 @@ local state = {
 	totalMined = 0,
 	totalEarned = 0,
 	harvests = 0,
+	mutations = 0,
 	mined = {},
 	achievements = {},
 	title = "",
@@ -160,6 +162,18 @@ local toast = label(gui, {
 	TextStrokeTransparency = 0.2,
 	TextTransparency = 1,
 	TextStrokeColor3 = Color3.new(0, 0, 0),
+})
+
+-- Owner events (Mutation Event, Luck) with a countdown, under the banner
+local eventLabel = label(gui, {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 114),
+	Size = UDim2.fromOffset(560, 26),
+	TextXAlignment = Enum.TextXAlignment.Center,
+	TextStrokeTransparency = 0.2,
+	TextColor3 = Color3.fromRGB(255, 220, 120),
+	Visible = false,
+	ZIndex = 5,
 })
 
 -- Big banner for achievements and amazing finds (just under the messages)
@@ -359,6 +373,7 @@ local STAT_WORDS = {
 	totalEarned = "Earn %s coins from selling",
 	harvests = "Harvest %s times on the farm",
 	rebirths = "Rebirth %s times",
+	mutations = "Find %s mutated ores",
 }
 local function describe(achievement)
 	local goal = formatNumber(achievement.goal)
@@ -398,6 +413,7 @@ local function refreshStats()
 		("Rarest find: %s"):format(if rarest then rarest.name .. " (" .. rarest.rarity .. ")" else "nothing yet"),
 		("Farm harvests: %d"):format(state.harvests),
 		("Rebirths: %d (money x%s)"):format(state.rebirths, tostring(Config.MoneyMultiplier(state.rebirths))),
+		("Mutated finds: %s"):format(formatNumber(state.mutations or 0)),
 		("Title: %s"):format(if state.title ~= "" then state.title else "none"),
 	}, "\n")
 	removeTitleButton.Visible = state.title ~= ""
@@ -668,11 +684,72 @@ local function crumbBurst(position, color)
 	end
 end
 
-BlockBroken.OnClientEvent:Connect(crumbBurst)
+-- A pop-up over big or mutated finds, e.g. "HUGE GOLDEN RUBY  +1,200"
+local function findPopup(position, info)
+	local anchor = Instance.new("Part")
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.CanQuery = false
+	anchor.CanTouch = false
+	anchor.Transparency = 1
+	anchor.Size = Vector3.one
+	anchor.Position = position
+	anchor.Parent = workspace
+	local billboard = make("BillboardGui", {
+		Size = UDim2.fromOffset(320, 70),
+		StudsOffset = Vector3.new(0, 3, 0),
+		AlwaysOnTop = true,
+		Adornee = anchor,
+	}, anchor)
+	local mutation = Config.MutationById[info.mutation or ""]
+	local text = label(billboard, {
+		Text = string.upper(info.name) .. (if info.bonus and info.bonus > 0 then ("\n+%s bonus coins"):format(formatNumber(info.bonus)) else ""),
+		Size = UDim2.fromScale(1, 1),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextStrokeTransparency = 0,
+		TextColor3 = if mutation then mutation.color else Color3.fromRGB(255, 230, 140),
+	})
+	TweenService:Create(billboard, TweenInfo.new(2.2), { StudsOffset = Vector3.new(0, 7, 0) }):Play()
+	TweenService:Create(text, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 1.6),
+		{ TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+	Debris:AddItem(anchor, 2.4)
+end
 
-RareFind.OnClientEvent:Connect(function(oreId, position)
+BlockBroken.OnClientEvent:Connect(function(position, color, info)
+	crumbBurst(position, color)
+	if info then
+		findPopup(position, info)
+	end
+end)
+
+RareFind.OnClientEvent:Connect(function(oreId, position, sizeId, mutationId)
 	holding = false -- stop mining while we celebrate
-	Cutscene.Play(oreId, position)
+	Cutscene.Play(oreId, position, sizeId, mutationId)
+end)
+
+-- Owner events: show a live countdown at the top of the screen
+local events = {}
+local function formatClock(seconds)
+	seconds = math.max(0, math.floor(seconds))
+	return ("%d:%02d"):format(seconds // 60, seconds % 60)
+end
+EventState.OnClientEvent:Connect(function(newEvents)
+	events = newEvents or {}
+end)
+task.spawn(function()
+	while true do
+		local now = workspace:GetServerTimeNow()
+		local parts = {}
+		if events.mutationEndsAt and events.mutationEndsAt > now then
+			table.insert(parts, "🧬 MUTATION EVENT " .. formatClock(events.mutationEndsAt - now))
+		end
+		if events.luckEndsAt and events.luckEndsAt > now and (events.luck or 1) > 1 then
+			table.insert(parts, ("🍀 LUCK x%d "):format(events.luck) .. formatClock(events.luckEndsAt - now))
+		end
+		eventLabel.Visible = #parts > 0
+		eventLabel.Text = table.concat(parts, "     ")
+		task.wait(0.5)
+	end
 end)
 
 -- Keep mining for as long as the mouse button / finger is held down.

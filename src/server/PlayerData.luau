@@ -38,6 +38,7 @@ local function newData()
 		harvests = 0, -- how many times you've harvested on the farm
 		rebirths = 0, -- each rebirth makes every sale worth 0.5x more
 		tradesOn = true, -- can other players send you trade requests?
+		mutations = 0, -- how many mutated ores you've found
 		inventory = {}, -- e.g. { Coal = 3, Gold = 1 }
 		mined = {}, -- everything you've EVER mined, e.g. { Gold = 120 }
 		achievements = {}, -- e.g. { Gold100 = true }

@@ -6,6 +6,8 @@
 --             or preview its cutscene; set your coins; max upgrades; reset the mine
 --   PLAYERS:  type (or tap) a player's name, then GIFT them ores or coins,
 --             KICK them, BAN them, or UNBAN someone
+--   EVENTS:   admin abuse for everyone: a Mutation Event (ores mutate way more
+--             often) and Luck boosts (rare gems way more common), for a few minutes
 --   FEEDBACK: read what players sent with the 💬 Feedback button
 --
 -- Everyone else never sees this button. Even if they did, the server
@@ -60,7 +62,7 @@ function OwnerMenu.Init(gui, ui)
 			Visible = false,
 		}, panel)
 	end
-	local orePage, playerPage, feedbackPage = page(), page(), page()
+	local orePage, playerPage, eventPage, feedbackPage = page(), page(), page(), page()
 
 	local function box(parent, placeholder, text, position, size)
 		local textBox = make("TextBox", {
@@ -119,17 +121,41 @@ function OwnerMenu.Init(gui, ui)
 		end)
 	end
 
-	label(orePage, { Text = "Amount:", Position = UDim2.fromOffset(0, 186), Size = UDim2.fromOffset(80, 30), TextColor3 = Color3.fromRGB(200, 200, 215) })
-	local amountBox = box(orePage, "10", "10", UDim2.fromOffset(82, 186), UDim2.fromOffset(110, 30))
+	label(orePage, { Text = "Amount:", Position = UDim2.fromOffset(0, 186), Size = UDim2.fromOffset(64, 30), TextColor3 = Color3.fromRGB(200, 200, 215) })
+	local amountBox = box(orePage, "10", "10", UDim2.fromOffset(66, 186), UDim2.fromOffset(56, 30))
+
+	-- Size and mutation pickers: tap to cycle through the choices
+	local sizeChoices = { "Random" }
+	for _, size in ipairs(Config.Sizes) do
+		table.insert(sizeChoices, size.id)
+	end
+	local mutationChoices = { "Random", "None" }
+	for _, mutation in ipairs(Config.Mutations) do
+		table.insert(mutationChoices, mutation.id)
+	end
+	local sizeIndex, mutationIndex = 1, 1
+	local sizeButton = button(orePage, "Size: Random", grey, { Position = UDim2.fromOffset(128, 186), Size = UDim2.fromOffset(118, 30) })
+	local mutationButton = button(orePage, "Mutation: Random", grey, { Position = UDim2.fromOffset(252, 186), Size = UDim2.fromOffset(120, 30) })
+	sizeButton.Activated:Connect(function()
+		sizeIndex = sizeIndex % #sizeChoices + 1
+		sizeButton.Text = "Size: " .. sizeChoices[sizeIndex]
+	end)
+	mutationButton.Activated:Connect(function()
+		mutationIndex = mutationIndex % #mutationChoices + 1
+		local choice = mutationChoices[mutationIndex]
+		mutationButton.Text = "Mutation: " .. choice
+		local mutation = Config.MutationById[choice]
+		mutationButton.TextColor3 = if mutation then mutation.color else Color3.new(1, 1, 1)
+	end)
 
 	local give = button(orePage, "Give to bag", purple, { Position = UDim2.fromOffset(0, 224), Size = UDim2.fromOffset(118, 38) })
 	local place = button(orePage, "Place blocks", purple, { Position = UDim2.fromOffset(127, 224), Size = UDim2.fromOffset(118, 38) })
 	local preview = button(orePage, "Cutscene", purple, { Position = UDim2.fromOffset(254, 224), Size = UDim2.fromOffset(118, 38) })
 	give.Activated:Connect(function()
-		run("give", selectedOre, amountBox.Text)
+		run("give", selectedOre, amountBox.Text, sizeChoices[sizeIndex], mutationChoices[mutationIndex])
 	end)
 	place.Activated:Connect(function()
-		run("place", selectedOre, amountBox.Text)
+		run("place", selectedOre, amountBox.Text, sizeChoices[sizeIndex], mutationChoices[mutationIndex])
 	end)
 	preview.Activated:Connect(function()
 		panel.Visible = false
@@ -231,6 +257,34 @@ function OwnerMenu.Init(gui, ui)
 		Position = UDim2.fromOffset(0, 342), Size = UDim2.new(1, 0, 0, 36), TextScaled = false, TextSize = 13, TextWrapped = true,
 		Font = Enum.Font.GothamMedium, TextColor3 = Color3.fromRGB(160, 160, 180) })
 
+	-- EVENTS TAB (admin abuse!) -----------------------------------------------------
+	label(eventPage, { Text = "How many minutes:", Size = UDim2.fromOffset(170, 30), TextColor3 = Color3.fromRGB(200, 200, 215) })
+	local minutesBox = box(eventPage, "5", tostring(Config.EVENT_DEFAULT_MINUTES), UDim2.fromOffset(176, 0), UDim2.fromOffset(80, 30))
+	local mutationEvent = button(eventPage, "🧬 Start a Mutation Event", Color3.fromRGB(200, 70, 220),
+		{ Position = UDim2.fromOffset(0, 44), Size = UDim2.new(1, 0, 0, 44) })
+	mutationEvent.Activated:Connect(function()
+		run("mutationEvent", minutesBox.Text)
+	end)
+	local luckLevels = { { "🍀 Luck x5", 5 }, { "🍀 Luck x25", 25 }, { "🍀 Luck x100!", 100 } }
+	for i, level in ipairs(luckLevels) do
+		local b = button(eventPage, level[1], Color3.fromRGB(60, 170, 90), {
+			Position = UDim2.fromOffset((i - 1) * 126, 98), Size = UDim2.fromOffset(120, 44),
+		})
+		b.Activated:Connect(function()
+			run("luckEvent", level[2], minutesBox.Text)
+		end)
+	end
+	local stopEvents = button(eventPage, "🛑 Stop all events", Color3.fromRGB(210, 70, 70),
+		{ Position = UDim2.fromOffset(0, 152), Size = UDim2.new(1, 0, 0, 40) })
+	stopEvents.Activated:Connect(function()
+		run("stopEvents")
+	end)
+	label(eventPage, {
+		Text = "Events are for EVERYONE in the server.\n🧬 Mutation Event: ores mutate 15x more often, and the super-rare Admin mutation (x50 coins) can appear.\n🍀 Luck: rare gems show up that many times more often in newly uncovered blocks.",
+		Position = UDim2.fromOffset(0, 204), Size = UDim2.new(1, 0, 0, 120), TextScaled = false, TextSize = 14, TextWrapped = true,
+		TextYAlignment = Enum.TextYAlignment.Top, Font = Enum.Font.GothamMedium, TextColor3 = Color3.fromRGB(170, 170, 190),
+	})
+
 	-- FEEDBACK TAB ---------------------------------------------------------------
 	local refresh = button(feedbackPage, "🔄 Refresh", grey, { Size = UDim2.fromOffset(130, 30) })
 	local feedbackCount = label(feedbackPage, { Text = "", Position = UDim2.fromOffset(140, 0), Size = UDim2.new(1, -140, 0, 30),
@@ -275,6 +329,7 @@ function OwnerMenu.Init(gui, ui)
 	local tabs = {
 		{ "⛏️ Ores", orePage },
 		{ "👥 Players", playerPage, refreshOnline },
+		{ "⚡ Events", eventPage },
 		{ "💬 Feedback", feedbackPage, loadFeedback },
 	}
 	local tabButtons = {}
@@ -289,8 +344,8 @@ function OwnerMenu.Init(gui, ui)
 	end
 	for i, tab in ipairs(tabs) do
 		tabButtons[i] = button(panel, tab[1], Color3.fromRGB(60, 50, 85), {
-			Position = UDim2.fromOffset(14 + (i - 1) * 126, 46),
-			Size = UDim2.fromOffset(120, 32),
+			Position = UDim2.fromOffset(14 + (i - 1) * 94, 46),
+			Size = UDim2.fromOffset(90, 32),
 		})
 		tabButtons[i].Activated:Connect(function()
 			show(i)

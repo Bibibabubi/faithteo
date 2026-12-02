@@ -34,6 +34,7 @@ local FACES = {
 	Vector3.zAxis, -Vector3.zAxis,
 }
 
+local luck = 1 -- the owner's Luck event makes rare ores more likely
 local blocksFolder: Folder
 local spawnPoint: SpawnLocation
 local generated = {} -- remembers every spot that has had a block (even if mined since)
@@ -59,19 +60,24 @@ local function pickOre(depth)
 	for _, ore in ipairs(Config.Ores) do
 		local maxDepth = ore.maxDepth or D
 		if depth >= ore.minDepth and depth <= maxDepth then
-			table.insert(choices, ore)
-			total += ore.weight
+			local weight = ore.weight
+			if luck > 1 and Config.RarityRank[ore.rarity] >= Config.RarityRank.Rare then
+				weight *= luck
+			end
+			table.insert(choices, { ore = ore, weight = weight })
+			total += weight
 		end
 	end
 
 	local roll = math.random() * total
-	for _, ore in ipairs(choices) do
-		roll -= ore.weight
+	for _, choice in ipairs(choices) do
+		roll -= choice.weight
+		local ore = choice.ore
 		if roll <= 0 then
 			return ore
 		end
 	end
-	return choices[#choices]
+	return choices[#choices].ore
 end
 
 -- Ores sit inside whatever plain rock is normal at that depth.
@@ -82,8 +88,16 @@ local function hostRockFor(depth)
 		return Config.OreById.Stone
 	elseif depth <= 90 then
 		return Config.OreById.DeepRock
+	elseif depth <= 145 then
+		return Config.OreById.AbyssRock
+	elseif depth <= 245 then
+		return Config.OreById.MagmaRock
+	elseif depth <= 345 then
+		return Config.OreById.FrostRock
+	elseif depth <= 445 then
+		return Config.OreById.VoidStone
 	end
-	return Config.OreById.AbyssRock
+	return Config.OreById.CosmicRock
 end
 
 -- Makes each block a slightly different shade, so the walls don't look flat.
@@ -240,7 +254,7 @@ local function buildTorches(parent)
 		{ Vector3.new(0, 0, HALF_Z), -Vector3.zAxis },
 		{ Vector3.new(0, 0, -HALF_Z), Vector3.zAxis },
 	}
-	for layer = 3, D, 6 do
+	for layer = 3, D, 8 do
 		local y = -(layer - 0.5) * BS
 		for _, wall in ipairs(walls) do
 			local base = wall[1] + Vector3.new(0, y, 0) + wall[2] * 0.35
@@ -285,6 +299,12 @@ function MineGenerator.Build()
 			child:Destroy()
 		end
 	end
+
+	-- Roblox deletes anything that falls below FallenPartsDestroyHeight.
+	-- The mine goes much deeper than the usual -500, so lower it.
+	pcall(function()
+		workspace.FallenPartsDestroyHeight = -(D * BS + 200)
+	end)
 
 	local world = Instance.new("Folder")
 	world.Name = "World"
@@ -340,15 +360,23 @@ end
 
 -- Owner Menu: puts a block of any ore right where you ask. It isn't part of
 -- the mine's grid, so breaking it doesn't uncover anything around it.
-function MineGenerator.PlaceBlock(oreId, position)
+-- sizeId / mutationId (optional) force what the block turns out to be when mined.
+function MineGenerator.PlaceBlock(oreId, position, sizeId, mutationId)
 	local ore = Config.OreById[oreId]
 	if not ore then
 		return nil
 	end
 	local part = makeBlock(ore, position, ore.minDepth)
 	part:SetAttribute("Spawned", true)
+	part:SetAttribute("ForceSize", sizeId)
+	part:SetAttribute("ForceMutation", mutationId)
 	part.Parent = blocksFolder
 	return part
+end
+
+-- Used by the owner's Luck event (1 = normal)
+function MineGenerator.SetLuck(multiplier)
+	luck = math.max(1, multiplier or 1)
 end
 
 function MineGenerator.IsMineBlock(part)

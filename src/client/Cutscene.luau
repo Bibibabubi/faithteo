@@ -17,9 +17,17 @@
 -- a heartbeat "?" pulses, cracks spread across the screen... and then
 -- everything EXPLODES into light.
 --
--- Tiki Tiki Funk is the rarest thing of all: the screen goes black and asks
--- "what's that sound?", the ground shakes, and you go flying through space
--- past streaking stars and glowing nebulas before the big reveal.
+-- Tiki Tiki Funk: the screen goes black and asks "what's that sound?", the
+-- ground shakes, and you go flying through space past streaking stars and
+-- glowing nebulas before the big reveal.
+--
+-- CROWN T-REX, the rarest thing of all, gets a whole movie:
+--   1. a journey from a tiny seed on Earth out to the edge of the universe
+--   2. ...then emptiness
+--   3. distorted shapes and circling colours, flashing black and white,
+--      then rainbow, then red, yellow and orange
+--   4. the Crown T-Rex sealed inside a glowing ball: TAP to crack it open
+--   5. it SHATTERS, the T-Rex roars, and the biggest reveal in the game
 
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
@@ -51,6 +59,14 @@ local TIERS = {
 	tiki = { title = "🎵 TIKI TIKI FUNK 🎵", color = Color3.fromRGB(255, 190, 60), duration = 12, rays = 40, confetti = 100, sparkles = 500,
 		rainbow = true, dark = true, shake = 1.2, rings = true, intro = "tiki", letters = true, waves = 4, big = true, beat = true,
 		subtitle = "THE FUNKIEST, RAREST TREASURE IN THE WHOLE UNIVERSE" },
+	funky = { title = "🎵 FUNKY FIND! 🎵", color = Color3.fromRGB(255, 200, 60), duration = 7, rays = 30, confetti = 90, sparkles = 300,
+		rainbow = true, dark = true, shake = 0.8, rings = true, beat = true, waves = 2, big = true },
+	primordial = { title = "🦖 PRIMORDIAL 🦖", color = Color3.fromRGB(255, 110, 40), duration = 8, rays = 32, confetti = 100, sparkles = 350,
+		dark = true, shake = 1.2, rings = true, letters = true, waves = 3, big = true,
+		subtitle = "A TREASURE FROM THE AGE OF THE DINOSAURS" },
+	trex = { title = "👑 CROWN T-REX 👑", color = Color3.fromRGB(255, 200, 40), duration = 14, rays = 48, confetti = 120, sparkles = 800,
+		rainbow = true, dark = true, shake = 1.5, rings = true, intro = "trex", letters = true, waves = 5, big = true, beat = true,
+		subtitle = "THE KING OF EVERY TREASURE THAT HAS EVER EXISTED" },
 }
 
 local GLITCH_CHARS = { "!", "@", "#", "$", "%", "&", "?", "▓", "▒", "░", "█", "*" }
@@ -194,8 +210,10 @@ local function label(parent, props)
 	return l, scale, stroke
 end
 
-local function run(ore, worldPosition)
+local function run(ore, worldPosition, sizeId, mutationId)
 	playing = true
+	local size = Config.SizeById[sizeId or ""]
+	local mutation = Config.MutationById[mutationId or ""]
 	local tier = TIERS[ore.cutscene] or TIERS.rare
 	local camera = workspace.CurrentCamera
 
@@ -252,6 +270,273 @@ local function run(ore, worldPosition)
 	-- QURORA ONLY: the black-out, the heartbeat and the cracks
 	-- TIKI TIKI FUNK ONLY: "what's that sound?", shaking, then flying through space
 	local warping = false
+
+	-- CROWN T-REX ONLY: the movie
+	if tier.intro == "trex" then
+		local WHITE = Color3.new(1, 1, 1)
+		backdrop.BackgroundTransparency = 0
+		backdrop.BackgroundColor3 = Color3.new(0, 0, 0)
+		local cap, capScale = label(gui, {
+			Text = "", TextColor3 = Color3.fromRGB(230, 230, 240), ZIndex = 9,
+			Position = UDim2.new(0.5, 0, 0.8, 0), Size = UDim2.fromOffset(700, 44),
+		})
+		capScale.Scale = 1
+
+		-- Stars rushing past, like flying through space
+		warping = true
+		task.spawn(function()
+			while warping and gui.Parent do
+				for _ = 1, 3 do
+					local angle = math.random() * math.pi * 2
+					local s = Instance.new("Frame")
+					s.AnchorPoint = Vector2.new(0.5, 0.5)
+					s.Position = UDim2.new(0.5, math.cos(angle) * 20, 0.45, math.sin(angle) * 20)
+					s.Size = UDim2.fromOffset(3, 2)
+					s.Rotation = math.deg(angle)
+					s.BorderSizePixel = 0
+					s.BackgroundColor3 = WHITE
+					s.ZIndex = 2
+					s.Parent = gui
+					local d = math.random(600, 1100)
+					tween(s, 0.7, { Position = UDim2.new(0.5, math.cos(angle) * d, 0.45, math.sin(angle) * d), Size = UDim2.fromOffset(60, 2) },
+						Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+					Debris:AddItem(s, 0.8)
+				end
+				task.wait(0.03)
+			end
+		end)
+
+		-- 1. FROM EARTH TO THE UNIVERSE
+		local journey = {
+			{ "🌱", "a tiny seed...", Color3.fromRGB(15, 35, 15) },
+			{ "🌳", "a forest...", Color3.fromRGB(15, 45, 20) },
+			{ "🏔️", "the mountains...", Color3.fromRGB(35, 40, 55) },
+			{ "🌋", "a volcano...", Color3.fromRGB(70, 20, 10) },
+			{ "🌊", "the oceans...", Color3.fromRGB(10, 30, 70) },
+			{ "🌍", "the whole Earth...", Color3.fromRGB(10, 25, 55) },
+			{ "🌕", "the Moon...", Color3.fromRGB(30, 30, 40) },
+			{ "☀️", "the Sun...", Color3.fromRGB(80, 45, 0) },
+			{ "🪐", "the planets...", Color3.fromRGB(40, 20, 60) },
+			{ "🌌", "the galaxy...", Color3.fromRGB(25, 10, 50) },
+			{ "✨", "the whole universe...", Color3.fromRGB(5, 5, 20) },
+		}
+		for i, step in ipairs(journey) do
+			local thing, thingScale = label(gui, { Text = step[1], ZIndex = 7, Position = UDim2.fromScale(0.5, 0.45), Size = UDim2.fromOffset(240, 240) })
+			thingScale.Scale = 0.15
+			tween(thingScale, 0.8, { Scale = 3 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			tween(thing, 0.8, { TextTransparency = 1, Rotation = math.random(-40, 40) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			Debris:AddItem(thing, 0.9)
+			cap.Text = step[2]
+			tween(backdrop, 0.5, { BackgroundColor3 = step[3] })
+			shake = 0.15 + i * 0.06
+			task.wait(0.65)
+		end
+
+		-- 2. EMPTINESS
+		warping = false
+		shake = 0
+		cap.Text = ""
+		tween(backdrop, 0.6, { BackgroundColor3 = Color3.new(0, 0, 0) })
+		task.wait(1.1)
+		cap.Text = "...nothing."
+		cap.TextTransparency = 1
+		tween(cap, 0.9, { TextTransparency = 0.3 })
+		task.wait(1.9)
+		cap.Text = "something is waking up..."
+
+		-- 3. DISTORTED SHAPES AND CIRCLING COLOURS
+		local orbiters = {}
+		for i = 1, 12 do
+			local o = Instance.new("Frame")
+			o.AnchorPoint = Vector2.new(0.5, 0.5)
+			o.Size = UDim2.fromOffset(54, 54)
+			o.BorderSizePixel = 0
+			o.ZIndex = 5
+			local corner = Instance.new("UICorner")
+			corner.CornerRadius = UDim.new(0.5, 0)
+			corner.Parent = o
+			o.Parent = gui
+			table.insert(orbiters, o)
+		end
+		local shapes = {}
+		local spinStart = os.clock()
+		local spin = RunService.RenderStepped:Connect(function()
+			local t = os.clock() - spinStart
+			for i, o in ipairs(orbiters) do
+				local a = t * (1.5 + t * 0.7) + (i / #orbiters) * math.pi * 2
+				local r = 150 + math.sin(t * 3 + i) * 50
+				o.Position = UDim2.new(0.5, math.cos(a) * r, 0.45, math.sin(a) * r)
+				o.BackgroundColor3 = Color3.fromHSV((i / #orbiters + t * 0.5) % 1, 0.8, 1)
+			end
+			for _, s in ipairs(shapes) do
+				if s.Parent then
+					local w = s:GetAttribute("W")
+					s.Rotation += 4
+					s.Size = UDim2.fromOffset(w * (1 + 0.5 * math.sin(t * 7 + w)), w * (1 + 0.5 * math.cos(t * 5 + w)))
+				end
+			end
+		end)
+		local palettes = {
+			{ Color3.new(0, 0, 0), WHITE, Color3.new(0, 0, 0), WHITE, Color3.new(0, 0, 0), WHITE },
+			{ Color3.fromHSV(0, 0.8, 0.9), Color3.fromHSV(0.12, 0.8, 0.9), Color3.fromHSV(0.3, 0.8, 0.8),
+				Color3.fromHSV(0.55, 0.8, 0.9), Color3.fromHSV(0.7, 0.8, 0.9), Color3.fromHSV(0.85, 0.8, 0.9) },
+			{ Color3.fromRGB(200, 20, 10), Color3.fromRGB(255, 200, 0), Color3.fromRGB(255, 120, 0),
+				Color3.fromRGB(230, 30, 0), Color3.fromRGB(255, 220, 40), Color3.fromRGB(255, 90, 0) },
+		}
+		for _, palette in ipairs(palettes) do
+			for _, colour in ipairs(palette) do
+				backdrop.BackgroundColor3 = colour
+				for _ = 1, 3 do
+					local s = Instance.new("Frame")
+					local w = math.random(40, 170)
+					s:SetAttribute("W", w)
+					s.AnchorPoint = Vector2.new(0.5, 0.5)
+					s.Position = UDim2.fromScale(math.random(5, 95) / 100, math.random(5, 95) / 100)
+					s.Size = UDim2.fromOffset(w, w)
+					s.Rotation = math.random(0, 360)
+					s.BorderSizePixel = 0
+					s.BackgroundColor3 = Color3.new(1 - colour.R, 1 - colour.G, 1 - colour.B):Lerp(Color3.fromHSV(math.random(), 0.8, 1), 0.5)
+					s.BackgroundTransparency = 0.2
+					s.ZIndex = 4
+					if math.random() < 0.5 then
+						local corner = Instance.new("UICorner")
+						corner.CornerRadius = UDim.new(math.random(10, 50) / 100, 0)
+						corner.Parent = s
+					end
+					s.Parent = gui
+					table.insert(shapes, s)
+					Debris:AddItem(s, 3)
+				end
+				shake = math.min(shake + 0.07, 1.4)
+				task.wait(0.22)
+			end
+		end
+		cap.Text = ""
+
+		-- 4. THE T-REX SEALED IN A BALL: TAP TO BREAK IT
+		tween(backdrop, 0.5, { BackgroundColor3 = Color3.fromRGB(25, 8, 0) })
+		shake = 0.3
+		local ballView = Instance.new("ViewportFrame")
+		ballView.AnchorPoint = Vector2.new(0.5, 0.5)
+		ballView.Position = UDim2.fromScale(0.5, 0.45)
+		ballView.Size = UDim2.fromOffset(0, 0)
+		ballView.BackgroundTransparency = 1
+		ballView.Ambient = Color3.fromRGB(210, 200, 190)
+		ballView.LightColor = WHITE
+		ballView.LightDirection = Vector3.new(-1, -2, -1)
+		ballView.ZIndex = 6
+		ballView.Parent = gui
+		local trexModel = buildTreasureModel(ore)
+		trexModel.Parent = ballView
+		local orb = Instance.new("Part")
+		orb.Shape = Enum.PartType.Ball
+		orb.Size = Vector3.one * 8
+		orb.Position = Vector3.new(0, 1, 0)
+		orb.Color = Color3.fromRGB(255, 220, 150)
+		orb.Material = Enum.Material.SmoothPlastic
+		orb.Transparency = 0.55
+		orb.Anchored = true
+		orb.Parent = ballView
+		local ballCamera = Instance.new("Camera")
+		ballCamera.FieldOfView = 40
+		ballCamera.CFrame = CFrame.lookAt(Vector3.new(0, 2, 13), Vector3.new(0, 1, 0))
+		ballCamera.Parent = ballView
+		ballView.CurrentCamera = ballCamera
+		tween(ballView, 0.7, { Size = UDim2.fromOffset(400, 400) }, Enum.EasingStyle.Back)
+
+		local tapText, tapScale = label(gui, {
+			Text = "👆 TAP THE SCREEN TO BREAK IT! 👆", TextColor3 = Color3.fromRGB(255, 220, 120), ZIndex = 9,
+			Position = UDim2.new(0.5, 0, 0.84, 0), Size = UDim2.fromOffset(640, 48),
+		})
+		tween(tapScale, 0.5, { Scale = 1 }, Enum.EasingStyle.Back)
+
+		local HITS_NEEDED = 6
+		local hits = 0
+		local cracks = {}
+		local tapConnection = backdrop.Activated:Connect(function()
+			hits += 1
+			shake = 0.8 + hits * 0.35
+			orb.Color = orb.Color:Lerp(WHITE, 0.25)
+			orb.Transparency = math.max(0.2, orb.Transparency - 0.06)
+			for _ = 1, 3 do
+				local crack = Instance.new("Frame")
+				crack.AnchorPoint = Vector2.new(0, 0.5)
+				crack.Position = UDim2.fromScale(0.5, 0.45)
+				crack.Size = UDim2.fromOffset(0, 3)
+				crack.Rotation = math.random(0, 360)
+				crack.BackgroundColor3 = WHITE
+				crack.BorderSizePixel = 0
+				crack.ZIndex = 8
+				crack.Parent = gui
+				tween(crack, 0.15, { Size = UDim2.fromOffset(math.random(80, 200) * (0.5 + hits / HITS_NEEDED), 3) })
+				table.insert(cracks, crack)
+			end
+			ballView.Size = UDim2.fromOffset(440, 440)
+			tween(ballView, 0.25, { Size = UDim2.fromOffset(400, 400) }, Enum.EasingStyle.Back)
+			tapText.Text = ("CRACK! %d more!"):format(math.max(0, HITS_NEEDED - hits))
+		end)
+		local waitStart = os.clock()
+		while hits < HITS_NEEDED and os.clock() - waitStart < 12 do
+			local t = os.clock() - waitStart
+			trexModel:PivotTo(CFrame.new(0, math.sin(t * 2) * 0.2, 0) * CFrame.Angles(0, t * 0.9, 0))
+			orb.Size = Vector3.one * (8 + math.sin(t * 6) * 0.25)
+			shake = math.max(0.3, shake - 0.05)
+			task.wait()
+		end
+		tapConnection:Disconnect()
+
+		-- 5. SHATTER!
+		local flash = Instance.new("Frame")
+		flash.Size = UDim2.fromScale(1, 1)
+		flash.BackgroundColor3 = WHITE
+		flash.ZIndex = 10
+		flash.Parent = gui
+		tween(flash, 0.9, { BackgroundTransparency = 1 })
+		Debris:AddItem(flash, 1)
+		for _ = 1, 90 do
+			local shard = Instance.new("Frame")
+			local angle = math.random() * math.pi * 2
+			shard.AnchorPoint = Vector2.new(0.5, 0.5)
+			shard.Position = UDim2.new(0.5, math.cos(angle) * 60, 0.45, math.sin(angle) * 60)
+			shard.Size = UDim2.fromOffset(math.random(10, 34), math.random(6, 18))
+			shard.Rotation = math.random(0, 360)
+			shard.BackgroundColor3 = if math.random() < 0.5 then WHITE else Color3.fromRGB(255, math.random(150, 230), 100)
+			shard.BorderSizePixel = 0
+			shard.ZIndex = 9
+			shard.Parent = gui
+			local d = math.random(400, 1100)
+			tween(shard, 1 + math.random() * 0.8, {
+				Position = UDim2.new(0.5, math.cos(angle) * d, 0.45, math.sin(angle) * d + 150),
+				Rotation = shard.Rotation + math.random(-720, 720),
+				BackgroundTransparency = 1,
+			}, Enum.EasingStyle.Quint)
+			Debris:AddItem(shard, 2)
+		end
+		spin:Disconnect()
+		for _, thing in ipairs(orbiters) do
+			thing:Destroy()
+		end
+		for _, thing in ipairs(cracks) do
+			thing:Destroy()
+		end
+		ballView:Destroy()
+		tapText:Destroy()
+		cap:Destroy()
+		shake = 3
+		tween(camera, 0.3, { FieldOfView = startFov + 20 }, Enum.EasingStyle.Back)
+
+		local roar, roarScale = label(gui, {
+			Text = "ROOOAAAARRR!!!", TextColor3 = Color3.fromRGB(255, 80, 30), ZIndex = 9,
+			Position = UDim2.fromScale(0.5, 0.45), Size = UDim2.fromOffset(900, 150),
+		})
+		tween(roarScale, 0.35, { Scale = 1.3 }, Enum.EasingStyle.Back)
+		task.wait(1.1)
+		tween(roar, 0.4, { TextTransparency = 1 })
+		Debris:AddItem(roar, 0.5)
+		backdrop.BackgroundColor3 = Color3.new(0, 0, 0)
+		backdrop.BackgroundTransparency = 0.1
+	end
+
 	if tier.intro == "tiki" then
 		backdrop.BackgroundTransparency = 0
 		local question, questionScale = label(gui, {
@@ -450,6 +735,9 @@ local function run(ore, worldPosition)
 	viewport.ZIndex = 4
 	viewport.Parent = gui
 	local model, shiny = buildTreasureModel(ore)
+	if size and size.scale ~= 1 then
+		model:ScaleTo(math.clamp(size.scale, 0.75, 1.35)) -- bigger finds look bigger
+	end
 	model.Parent = viewport
 	local viewCamera = Instance.new("Camera")
 	viewCamera.FieldOfView = 35
@@ -469,7 +757,10 @@ local function run(ore, worldPosition)
 		Position = UDim2.new(0.5, 0, 0.5, 200), Size = UDim2.fromOffset(600, 58),
 	})
 	local valueText, valueScale = label(gui, {
-		Text = ("%s  •  Worth %s coins each!"):format(ore.rarity, formatNumber(ore.value)), ZIndex = 5,
+		Text = ("%s%s%s  •  Worth %s coins each!"):format(ore.rarity,
+			if size and size.id ~= "Medium" then "  •  " .. string.upper(size.id) else "",
+			if mutation then "  •  " .. string.upper(mutation.id) .. " x" .. mutation.multiplier else "",
+			formatNumber(ore.value)), ZIndex = 5,
 		TextColor3 = Config.RarityById[ore.rarity].color,
 		Position = UDim2.new(0.5, 0, 0.5, 250), Size = UDim2.fromOffset(600, 32),
 	})
@@ -692,19 +983,21 @@ local function run(ore, worldPosition)
 end
 
 -- Call this to celebrate a find. If one is already playing, the next waits its turn.
-function Cutscene.Play(oreId, worldPosition)
+-- sizeId and mutationId are optional (e.g. "Huge", "Golden").
+function Cutscene.Play(oreId, worldPosition, sizeId, mutationId)
 	local ore = Config.OreById[oreId]
 	if not ore then
 		return
 	end
 	if playing then
-		table.insert(queue, ore)
+		table.insert(queue, { ore = ore, size = sizeId, mutation = mutationId })
 		return
 	end
 	task.spawn(function()
-		run(ore, worldPosition)
+		run(ore, worldPosition, sizeId, mutationId)
 		while #queue > 0 do
-			run(table.remove(queue, 1), nil)
+			local nextFind = table.remove(queue, 1)
+			run(nextFind.ore, nil, nextFind.size, nextFind.mutation)
 		end
 	end)
 end

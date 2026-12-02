@@ -4,7 +4,8 @@
 --   star  -> Starfall Shard     flame -> Phoenix Ember    orb   -> Nebula Orb
 --   eye   -> Dragon Eye         heart -> Qurora Heart     ring  -> Ouroboros Gem
 --   pearl -> Void Pearl         fang  -> Crystal Aura Fang
---   tiki  -> Tiki Tiki Funk
+--   tiki  -> Tiki Tiki Funk     trex  -> Crown T-Rex (a dino skull wearing a crown)
+--   and also: crescent, bolt, snowflake, cube, spiral, diamond, leaf, crown
 -- Gems without a shape get a cluster of pointed crystals.
 --
 -- The same shapes are used in the mine, in your hand, on the farm and in the
@@ -138,6 +139,95 @@ function GemShapes.Build(ore)
 			p({ Size = Vector3.new(0.38, 1.5, 0.3), rainbow = true,
 				CFrame = CFrame.new(i * 0.38, 1.75, 0) * CFrame.Angles(0, 0, math.rad(-i * 18)) * CFrame.new(0, 0.3, 0),
 				Color = Color3.fromHSV((i + 2) / 5, 0.7, 1) })
+		end
+	elseif shape == "crescent" then
+		-- A moon: a ring of balls that only goes two-thirds of the way round
+		for i = 0, 14 do
+			local a = math.rad(-120 + i * 17)
+			local size = 0.55 + math.sin(i / 14 * math.pi) * 0.75
+			ball(size, Vector3.new(math.cos(a) * 1.3, math.sin(a) * 1.3, 0))
+		end
+		ball(0.35, Vector3.new(1.9, 1.3, 0.3), { Color = WHITE })
+	elseif shape == "bolt" then
+		-- A lightning bolt made of three slanted blocks
+		local zigs = {
+			{ Vector3.new(0.5, 1.2, 0), -25 },
+			{ Vector3.new(-0.1, 0, 0), 30 },
+			{ Vector3.new(0.4, -1.2, 0), -25 },
+		}
+		for _, z in ipairs(zigs) do
+			p({ Size = Vector3.new(0.55, 1.6, 0.5), CFrame = CFrame.new(z[1]) * CFrame.Angles(0, 0, math.rad(z[2])) })
+		end
+		p({ ClassName = "WedgePart", Size = Vector3.new(0.5, 1, 0.55), CFrame = CFrame.new(0.65, -2.1, 0) * CFrame.Angles(math.pi, 0, 0),
+			Color = ore.color:Lerp(WHITE, 0.4) })
+	elseif shape == "snowflake" then
+		ball(0.7, Vector3.zero, { Color = WHITE })
+		for i = 0, 5 do
+			local spin = CFrame.Angles(0, 0, math.rad(i * 60))
+			p({ Size = Vector3.new(0.22, 3.6, 0.22), CFrame = spin })
+			for _, side in ipairs({ -1, 1 }) do
+				p({ Size = Vector3.new(0.16, 0.8, 0.16), CFrame = spin * CFrame.new(side * 0.25, 1.1, 0) * CFrame.Angles(0, 0, math.rad(side * -45)),
+					Color = ore.color:Lerp(WHITE, 0.4) })
+			end
+		end
+	elseif shape == "cube" then
+		p({ Size = Vector3.one * 2.2, CFrame = CFrame.Angles(math.rad(35), math.rad(45), 0) })
+		p({ Size = Vector3.one * 2.4, CFrame = CFrame.Angles(math.rad(35), math.rad(45), 0), Material = Enum.Material.Glass,
+			Transparency = 0.6, Color = WHITE, rainbow = false })
+	elseif shape == "spiral" then
+		-- A twisting spiral, like a tiny galaxy
+		for i = 0, 40 do
+			local a = i * 0.45
+			local r = 0.2 + i * 0.045
+			ball(0.45 - i * 0.006, Vector3.new(math.cos(a) * r, (i - 20) * 0.02, math.sin(a) * r),
+				{ Color = ore.color:Lerp(WHITE, (40 - i) / 60) })
+		end
+	elseif shape == "diamond" then
+		-- A cut diamond: two pyramids made of wedges
+		for i = 0, 3 do
+			local spin = CFrame.Angles(0, math.rad(i * 90), 0)
+			p({ ClassName = "WedgePart", Size = Vector3.new(1.6, 1.1, 0.8), CFrame = spin * CFrame.new(0, 0.55, 0.4) })
+			p({ ClassName = "WedgePart", Size = Vector3.new(1.6, 2, 0.8), CFrame = spin * CFrame.new(0, -1, 0.4) * CFrame.Angles(math.pi, math.pi, 0),
+				Color = ore.color:Lerp(WHITE, 0.3) })
+		end
+	elseif shape == "leaf" then
+		for i = -3, 3 do
+			local w = 1.6 - math.abs(i) * 0.4
+			p({ Size = Vector3.new(w, 0.5, 0.25), CFrame = CFrame.new(0, i * 0.45, 0) })
+		end
+		p({ Size = Vector3.new(0.15, 3.6, 0.3), CFrame = CFrame.new(0, -0.3, 0.05), Color = ore.color:Lerp(Color3.fromRGB(30, 80, 20), 0.6) })
+	elseif shape == "crown" or shape == "trex" then
+		local gold = if shape == "trex" then Color3.fromRGB(255, 200, 40) else ore.color
+		local crownY = 1.5
+		if shape == "trex" then
+			-- The skull of a mighty T-Rex, facing forward
+			local bone = Color3.fromRGB(240, 230, 205)
+			local function bonePart(size, cf, color, material, class)
+				return p({ ClassName = class, Size = size, CFrame = cf, Color = color or bone, Material = material or Enum.Material.SmoothPlastic })
+			end
+			bonePart(Vector3.new(2.3, 1.7, 2.0), CFrame.new(0, 0.4, -0.3)) -- back of the skull
+			bonePart(Vector3.new(1.7, 1.2, 1.9), CFrame.new(0, 0.15, 1.4)) -- snout
+			bonePart(Vector3.new(1.7, 0.7, 0.9), CFrame.new(0, 0.6, 2.6) * CFrame.Angles(0, math.pi, 0), nil, nil, "WedgePart") -- nose tip
+			bonePart(Vector3.new(1.5, 0.5, 2.4), CFrame.new(0, -0.75, 1.1) * CFrame.Angles(math.rad(12), 0, 0)) -- lower jaw
+			for _, side in ipairs({ -1, 1 }) do
+				bonePart(Vector3.new(0.12, 0.6, 0.6), CFrame.new(side * 1.16, 0.65, 0.1), Color3.new(0, 0, 0)) -- eye socket
+				ball(0.4, Vector3.new(side * 1.2, 0.65, 0.1), { Color = Color3.fromRGB(255, 30, 30) }) -- glowing eye
+				bonePart(Vector3.new(0.1, 0.25, 0.35), CFrame.new(side * 0.45, 0.62, 2.62), Color3.new(0, 0, 0)) -- nostril
+				for t = 0, 4 do -- a row of sharp teeth
+					bonePart(Vector3.new(0.18, 0.4, 0.18), CFrame.new(side * 0.7, -0.35, 0.6 + t * 0.42) * CFrame.Angles(math.pi, 0, 0),
+						WHITE, Enum.Material.Neon, "WedgePart")
+				end
+			end
+			crownY = 1.55
+		end
+		-- A crown with jewelled points
+		p({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.5, 1.9, 1.9),
+			CFrame = CFrame.new(0, crownY, -0.2) * CFrame.Angles(0, 0, math.rad(90)), Color = gold })
+		for i = 0, 5 do
+			local a = math.rad(i * 60)
+			local pos = Vector3.new(math.cos(a) * 0.85, crownY + 0.55, -0.2 + math.sin(a) * 0.85)
+			p({ ClassName = "WedgePart", Size = Vector3.new(0.3, 0.8, 0.45), CFrame = CFrame.new(pos) * CFrame.Angles(0, -a, 0), Color = gold })
+			ball(0.28, pos + Vector3.new(0, 0.5, 0), { Color = Color3.fromHSV(i / 6, 0.7, 1), rainbow = true })
 		end
 	else
 		-- A cluster of pointed crystals
