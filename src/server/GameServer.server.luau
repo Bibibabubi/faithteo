@@ -29,6 +29,8 @@ local Notify = newRemote("RemoteEvent", "Notify") -- server: "show this message"
 local StateUpdate = newRemote("RemoteEvent", "StateUpdate") -- server: "here are your stats"
 local RequestState = newRemote("RemoteEvent", "RequestState") -- client: "send me my stats"
 local GoToSurface = newRemote("RemoteEvent", "GoToSurface") -- client: "take me up"
+local BlockBroken = newRemote("RemoteEvent", "BlockBroken") -- server: "show crumbs here"
+local RareFind = newRemote("RemoteEvent", "RareFind") -- server: "play the cutscene!"
 local Buy = newRemote("RemoteFunction", "Buy") -- client: "buy the next upgrade"
 remotes.Parent = ReplicatedStorage
 
@@ -69,7 +71,9 @@ local function pushState(player)
 	end
 end
 
--- Builds a pickaxe out of two simple parts: a handle and a head.
+-- Builds a pickaxe out of simple parts welded to the handle:
+-- a grip wrap, a pommel, a collar, two curved arms with pointed tips,
+-- and (for fancy pickaxes) set gems and sparkles.
 local function makePickaxe(level)
 	local info = Config.Pickaxes[level]
 
@@ -77,31 +81,74 @@ local function makePickaxe(level)
 	tool.Name = "Pickaxe"
 	tool.ToolTip = info.name
 	tool.CanBeDropped = false
-	tool.Grip = CFrame.new(0, -1.6, 0) -- hold it near the bottom of the handle
+	tool.Grip = CFrame.new(0, -1.3, 0) -- hold it by the grip wrap
 
 	local handle = Instance.new("Part")
 	handle.Name = "Handle"
-	handle.Size = Vector3.new(0.4, 4, 0.4)
-	handle.Color = Color3.fromRGB(110, 70, 40)
-	handle.Material = Enum.Material.Wood
+	handle.Size = Vector3.new(0.35, 4.2, 0.35)
+	handle.Color = info.handleColor
+	handle.Material = info.handleMaterial
 	handle.CanCollide = false
+	handle.CanQuery = false
 	handle.Massless = true
 	handle.Parent = tool
 
-	local head = Instance.new("Part")
-	head.Name = "Head"
-	head.Size = Vector3.new(0.5, 0.5, 3)
-	head.Color = info.color
-	head.Material = if info.neon then Enum.Material.Neon else Enum.Material.Metal
-	head.CanCollide = false
-	head.Massless = true
-	head.CFrame = handle.CFrame * CFrame.new(0, 1.8, 0)
-	head.Parent = tool
+	local function piece(name, size, offset, color, material, shape)
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Size = size
+		if shape then
+			p.Shape = shape
+		end
+		p.Color = color
+		p.Material = material
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.Massless = true
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.CFrame = handle.CFrame * offset
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = handle
+		weld.Part1 = p
+		weld.Parent = p
+		p.Parent = tool
+		return p
+	end
 
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = handle
-	weld.Part1 = head
-	weld.Parent = handle
+	-- Handle details
+	piece("Grip", Vector3.new(0.45, 1.3, 0.45), CFrame.new(0, -1.3, 0), info.gripColor, Enum.Material.Fabric)
+	piece("Pommel", Vector3.new(0.55, 0.3, 0.55), CFrame.new(0, -2.15, 0), info.headColor, info.headMaterial)
+
+	-- The head: a collar plus two arms that curve down to sharp tips
+	local headCenter = CFrame.new(0, 1.85, 0)
+	local collar = piece("Collar", Vector3.new(0.6, 0.8, 0.8), headCenter, info.headColor, info.headMaterial)
+	for _, side in ipairs({ 1, -1 }) do
+		local armOffset = headCenter * CFrame.new(0, -0.1, 0.85 * side) * CFrame.Angles(math.rad(14 * side), 0, 0)
+		piece("Arm", Vector3.new(0.45, 0.5, 1.4), armOffset, info.headColor, info.headMaterial)
+		local tipOffset = armOffset * CFrame.new(0, -0.05, 0.85 * side) * CFrame.Angles(math.rad(14 * side), 0, 0)
+		piece("Tip", Vector3.new(0.3, 0.32, 0.6), tipOffset, info.tipColor, info.headMaterial)
+	end
+
+	-- Fancy pickaxes have gems set into both sides of the head
+	if info.gemColor then
+		for _, side in ipairs({ 1, -1 }) do
+			piece("Gem", Vector3.new(0.42, 0.42, 0.42), headCenter * CFrame.new(0.3 * side, 0, 0),
+				info.gemColor, Enum.Material.Neon, Enum.PartType.Ball)
+		end
+	end
+
+	if info.sparkles then
+		local sparkles = Instance.new("Sparkles")
+		sparkles.SparkleColor = info.tipColor
+		sparkles.Parent = collar
+		local light = Instance.new("PointLight")
+		light.Color = info.headColor
+		light.Range = 8
+		light.Brightness = 1.5
+		light.Parent = collar
+	end
 
 	return tool
 end
@@ -191,10 +238,15 @@ MineBlock.OnServerEvent:Connect(function(player, part)
 		return
 	end
 
+	local blockPosition = part.Position
+	local blockColor = part.Color
 	local broken, ore = MineGenerator.Damage(part, pickaxe.power)
 	if not broken then
 		return
 	end
+
+	-- Crumbs fly out in the ore's colour (or the rock's colour for plain rock)
+	BlockBroken:FireClient(player, blockPosition, if ore.style then ore.color else blockColor)
 
 	data.inventory[ore.id] = (data.inventory[ore.id] or 0) + 1
 	data.totalMined += 1
@@ -207,8 +259,8 @@ MineBlock.OnServerEvent:Connect(function(player, part)
 		end
 	end
 
-	if ore.rare then
-		Notify:FireClient(player, ("✨ You found %s! ✨"):format(ore.name), ore.color)
+	if ore.cutscene then
+		RareFind:FireClient(player, ore.id, blockPosition)
 	end
 
 	pushState(player)

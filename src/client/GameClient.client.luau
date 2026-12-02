@@ -4,18 +4,22 @@
 -- shop) and turns clicks/taps into "please mine this block" requests to the
 -- server. It never decides anything important itself; it just asks.
 
+local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Cutscene = require(script.Parent:WaitForChild("Cutscene"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local MineBlock = Remotes:WaitForChild("MineBlock")
 local Notify = Remotes:WaitForChild("Notify")
 local StateUpdate = Remotes:WaitForChild("StateUpdate")
 local RequestState = Remotes:WaitForChild("RequestState")
 local GoToSurface = Remotes:WaitForChild("GoToSurface")
+local BlockBroken = Remotes:WaitForChild("BlockBroken")
+local RareFind = Remotes:WaitForChild("RareFind")
 local Buy = Remotes:WaitForChild("Buy")
 
 local player = Players.LocalPlayer
@@ -293,6 +297,9 @@ end
 
 local function getTargetBlock()
 	local target = mouse.Target
+	if target and target:GetAttribute("OreId") == nil and target.Parent and target.Parent:IsA("BasePart") then
+		target = target.Parent -- pointed at a gem poking out: mine the block it's in
+	end
 	if not target or target:GetAttribute("OreId") == nil then
 		return nil
 	end
@@ -312,12 +319,46 @@ local holding = false
 local miningLoopRunning = false
 local hookedTools = setmetatable({}, { __mode = "k" })
 
+-- A quick wind-up, a hard strike, then back to rest.
 local function swingAnimation(tool, baseGrip)
-	tool.Grip = baseGrip * CFrame.Angles(math.rad(-50), 0, 0)
-	task.delay(0.08, function()
-		tool.Grip = baseGrip
+	local windUp = TweenService:Create(tool, TweenInfo.new(0.06, Enum.EasingStyle.Quad), { Grip = baseGrip * CFrame.Angles(math.rad(25), 0, 0) })
+	local strike = TweenService:Create(tool, TweenInfo.new(0.07, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Grip = baseGrip * CFrame.Angles(math.rad(-60), 0, 0) })
+	local recover = TweenService:Create(tool, TweenInfo.new(0.12, Enum.EasingStyle.Quad), { Grip = baseGrip })
+	windUp.Completed:Once(function()
+		strike:Play()
 	end)
+	strike.Completed:Once(function()
+		recover:Play()
+	end)
+	windUp:Play()
 end
+
+-- Little crumbs that fly out when a block breaks.
+local function crumbBurst(position, color)
+	for _ = 1, 8 do
+		local crumb = Instance.new("Part")
+		crumb.Size = Vector3.one * (0.4 + math.random() * 0.6)
+		crumb.CFrame = CFrame.new(position + Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 3)
+			* CFrame.Angles(math.random() * 6, math.random() * 6, 0)
+		crumb.Color = color
+		crumb.Material = Enum.Material.SmoothPlastic
+		crumb.CanCollide = false
+		crumb.CanQuery = false
+		crumb.CanTouch = false
+		crumb.Parent = workspace
+		crumb.AssemblyLinearVelocity = Vector3.new(math.random(-12, 12), math.random(8, 20), math.random(-12, 12))
+		crumb.AssemblyAngularVelocity = Vector3.new(math.random(-10, 10), math.random(-10, 10), math.random(-10, 10))
+		TweenService:Create(crumb, TweenInfo.new(0.8), { Transparency = 1, Size = Vector3.one * 0.1 }):Play()
+		Debris:AddItem(crumb, 0.85)
+	end
+end
+
+BlockBroken.OnClientEvent:Connect(crumbBurst)
+
+RareFind.OnClientEvent:Connect(function(oreId, position)
+	holding = false -- stop mining while we celebrate
+	Cutscene.Play(oreId, position)
+end)
 
 -- Keep mining for as long as the mouse button / finger is held down.
 local function startMining(tool, baseGrip)
@@ -326,7 +367,7 @@ local function startMining(tool, baseGrip)
 	end
 	miningLoopRunning = true
 	task.spawn(function()
-		while holding and tool.Parent == player.Character do
+		while holding and tool.Parent == player.Character and not Cutscene.IsPlaying() do
 			local block = getTargetBlock()
 			if block then
 				MineBlock:FireServer(block)

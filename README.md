@@ -21,9 +21,11 @@ A cheerful single-player mining game for Roblox, made as a first project to lear
 src/
   shared/Config.luau               ← ALL the numbers (prices, ores, pickaxes). Start tweaking here!
   server/GameServer.server.luau    ← the game's "brain": mining, selling, shop, saving
-  server/MineGenerator.luau        ← builds the world and the mine
+  server/MineGenerator.luau        ← builds the mine: blocks, ore chunks, gem crystals, torches
+  server/WorldBuilder.luau         ← the world around it: hills, trees, pond, fence, arch, shop stall, lighting
   server/PlayerData.luau           ← saves each player's progress
   client/GameClient.client.luau    ← the screen: coins, backpack, shop, mining controls
+  client/Cutscene.luau             ← the celebration when you find gold and gems
 default.project.json               ← only needed if you use Rojo (Option B)
 ```
 
@@ -48,9 +50,13 @@ Open the **Explorer** window (View tab → Explorer). Then create these, **using
 | **ReplicatedStorage** | **Folder** | `Shared` | (nothing, it's just a folder) |
 | ReplicatedStorage → **Shared** | **ModuleScript** | `Config` | `src/shared/Config.luau` |
 | **ServerScriptService** | **ModuleScript** | `MineGenerator` | `src/server/MineGenerator.luau` |
+| **ServerScriptService** | **ModuleScript** | `WorldBuilder` | `src/server/WorldBuilder.luau` |
 | **ServerScriptService** | **ModuleScript** | `PlayerData` | `src/server/PlayerData.luau` |
 | **ServerScriptService** | **Script** | `GameServer` | `src/server/GameServer.server.luau` |
+| **StarterPlayer → StarterPlayerScripts** | **ModuleScript** | `Cutscene` | `src/client/Cutscene.luau` |
 | **StarterPlayer → StarterPlayerScripts** | **LocalScript** | `GameClient` | `src/client/GameClient.client.luau` |
+
+**Pasting tip:** before you paste, press **⌘A** (Ctrl+A on Windows) to select everything already in the script, so the paste *replaces* it. New ModuleScripts start with `local module = {} return module`; that must not be left behind. Each script's last line should be its `return ...` line (GameServer and GameClient have none).
 
 To rename something, click it and press **F2**. When you create a script it comes with a line like `print("Hello world!")`. Delete that first, then paste.
 
