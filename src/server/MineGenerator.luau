@@ -3,7 +3,7 @@
 -- Builds the mine: its stone walls, wall torches, and all the blocks.
 -- (The world around it, like grass, trees and the shop, comes from WorldBuilder.)
 --
--- Clever trick: a 16 x 16 x 60 mine would be 15,360 blocks, which is too many
+-- Clever trick: a 16 x 16 x 120 mine would be 30,720 blocks, which is too many
 -- for Roblox to handle smoothly. So we only create a block when it could
 -- be SEEN, which means when a block next to it gets mined. The mine "grows"
 -- as you dig, and only a few hundred blocks exist at any moment.
@@ -75,12 +75,14 @@ end
 
 -- Ores sit inside whatever plain rock is normal at that depth.
 local function hostRockFor(depth)
-	if depth <= 8 then
+	if depth <= 12 then
 		return Config.OreById.Dirt
-	elseif depth <= 37 then
+	elseif depth <= 55 then
 		return Config.OreById.Stone
+	elseif depth <= 90 then
+		return Config.OreById.DeepRock
 	end
-	return Config.OreById.DeepRock
+	return Config.OreById.AbyssRock
 end
 
 -- Makes each block a slightly different shade, so the walls don't look flat.
@@ -127,6 +129,9 @@ local function addNuggets(block, ore)
 		if ore.rainbow then
 			CollectionService:AddTag(nugget, "Rainbow")
 		end
+		if ore.glitch then
+			CollectionService:AddTag(nugget, "Glitch")
+		end
 		nugget.Parent = block
 	end
 
@@ -141,25 +146,18 @@ local function addNuggets(block, ore)
 	end
 end
 
-local function createBlock(x, y, z)
-	local k = key(x, y, z)
-	if generated[k] then
-		return
-	end
-	generated[k] = true
-
-	local ore = pickOre(y)
+local function makeBlock(ore, position, depth)
 	local part = Instance.new("Part")
 	part.Name = ore.id
 	part.Size = Vector3.new(BS, BS, BS)
-	part.Position = gridToWorld(x, y, z)
+	part.Position = position
 	part.Anchored = true
 	part.TopSurface = Enum.SurfaceType.Smooth
 	part.BottomSurface = Enum.SurfaceType.Smooth
 
 	if ore.style then
 		-- Ore/gem: rock on the outside with treasure poking out.
-		local host = hostRockFor(y)
+		local host = hostRockFor(depth)
 		part.Color = vary(host.color:Lerp(ore.color, 0.12), 0.06)
 		part.Material = host.material
 		addNuggets(part, ore)
@@ -167,12 +165,22 @@ local function createBlock(x, y, z)
 		part.Color = vary(ore.color, 0.08)
 		part.Material = ore.material
 	end
-
 	part:SetAttribute("OreId", ore.id)
+	part:SetAttribute("Health", ore.hardness)
+	return part
+end
+
+local function createBlock(x, y, z)
+	local k = key(x, y, z)
+	if generated[k] then
+		return
+	end
+	generated[k] = true
+
+	local part = makeBlock(pickOre(y), gridToWorld(x, y, z), y)
 	part:SetAttribute("GridX", x)
 	part:SetAttribute("GridY", y)
 	part:SetAttribute("GridZ", z)
-	part:SetAttribute("Health", ore.hardness)
 	part.Parent = blocksFolder
 end
 
@@ -259,9 +267,9 @@ function MineGenerator.Build()
 	blocksFolder.Name = "MineBlocks"
 	blocksFolder.Parent = workspace
 
-	-- Grass, trees, fence, arch, shop stall, spawn plaza
-	local sellPad
-	spawnPoint, sellPad = WorldBuilder.Build(world)
+	-- Grass, trees, fence, arch, shop stall, spawn plaza, farm, leaderboards
+	local built = WorldBuilder.Build(world)
+	spawnPoint = built.spawn
 
 	-- Unbreakable walls and floor around the mine.
 	local bedrockColor = Color3.fromRGB(42, 38, 48)
@@ -278,18 +286,22 @@ function MineGenerator.Build()
 	buildTorches(world)
 	generateTopLayer()
 
-	-- Make Rainbow Crystals shimmer through every colour.
+	-- Make rainbow gems shimmer through every colour, and glitchy gems flicker.
 	task.spawn(function()
 		while true do
 			local hue = (os.clock() * 0.25) % 1
 			for _, part in ipairs(CollectionService:GetTagged("Rainbow")) do
 				part.Color = Color3.fromHSV(hue, 0.65, 1)
 			end
+			for _, part in ipairs(CollectionService:GetTagged("Glitch")) do
+				part.Color = if math.random() < 0.5 then Color3.fromRGB(255, 40, 200) else Color3.fromRGB(40, 255, 255)
+				part.Transparency = if math.random() < 0.15 then 0.8 else 0
+			end
 			task.wait(0.1)
 		end
 	end)
 
-	return { sellPad = sellPad }
+	return built
 end
 
 -- Wipes the mine and starts fresh.
@@ -297,6 +309,19 @@ function MineGenerator.Reset()
 	blocksFolder:ClearAllChildren()
 	table.clear(generated)
 	generateTopLayer()
+end
+
+-- Owner Menu: puts a block of any ore right where you ask. It isn't part of
+-- the mine's grid, so breaking it doesn't uncover anything around it.
+function MineGenerator.PlaceBlock(oreId, position)
+	local ore = Config.OreById[oreId]
+	if not ore then
+		return nil
+	end
+	local part = makeBlock(ore, position, ore.minDepth)
+	part:SetAttribute("Spawned", true)
+	part.Parent = blocksFolder
+	return part
 end
 
 function MineGenerator.IsMineBlock(part)
@@ -321,6 +346,9 @@ function MineGenerator.Damage(part, amount)
 
 	local x, y, z = part:GetAttribute("GridX"), part:GetAttribute("GridY"), part:GetAttribute("GridZ")
 	part:Destroy()
+	if not (x and y and z) then
+		return true, ore -- a block placed from the Owner Menu
+	end
 
 	-- Reveal the blocks around the hole we just made.
 	for _, offset in ipairs(NEIGHBORS) do

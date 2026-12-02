@@ -9,8 +9,13 @@
 --      and spins, with a title like "EPIC FIND!"
 --   4. Click (or wait) and everything fades back to normal
 --
--- There are four levels, each bigger than the last: rare, epic, legendary, mythic.
+-- There are seven levels, each bigger than the last:
+--   rare, epic, legendary, mythic, secret, unknown (???) and qurora.
 -- Which ore gets which level is set in Config (the "cutscene" part of each ore).
+--
+-- Qurora is the rarest thing in the game, so it gets its own opening:
+-- the screen goes black, the ground shakes, a heartbeat "?" pulses, cracks
+-- spread across the screen... and then everything EXPLODES into light.
 
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
@@ -31,7 +36,29 @@ local TIERS = {
 	epic = { title = "EPIC FIND!", color = Color3.fromRGB(205, 95, 255), duration = 3, rays = 12, confetti = 35, sparkles = 70 },
 	legendary = { title = "LEGENDARY!", color = Color3.fromRGB(120, 230, 255), duration = 3.6, rays = 16, confetti = 55, sparkles = 110 },
 	mythic = { title = "✦ MYTHIC ✦", color = Color3.fromRGB(255, 120, 255), duration = 4.5, rays = 20, confetti = 80, sparkles = 160, rainbow = true },
+	secret = { title = "SECRET FIND", color = Color3.fromRGB(120, 255, 225), duration = 5, rays = 22, confetti = 80, sparkles = 180,
+		dark = true, shake = 0.35, rings = true },
+	unknown = { title = "???", color = Color3.fromRGB(255, 40, 200), duration = 5.5, rays = 24, confetti = 90, sparkles = 200,
+		dark = true, shake = 0.6, rings = true, glitch = true },
+	qurora = { title = "✦ QURORA ✦", color = Color3.fromRGB(255, 150, 255), duration = 10, rays = 36, confetti = 90, sparkles = 400,
+		rainbow = true, dark = true, shake = 1, rings = true, intro = true, letters = true, waves = 3, big = true,
+		subtitle = "THE RAREST THING EVER FOUND IN GEM BURROW" },
 }
+
+local GLITCH_CHARS = { "!", "@", "#", "$", "%", "&", "?", "▓", "▒", "░", "█", "*" }
+local function glitchText(length)
+	local out = {}
+	for i = 1, length do
+		out[i] = GLITCH_CHARS[math.random(1, #GLITCH_CHARS)]
+	end
+	return table.concat(out)
+end
+
+local function formatNumber(n)
+	local s = tostring(math.floor(n))
+	local formatted = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+	return (formatted:gsub("^,", ""))
+end
 
 local CONFETTI_COLORS = {
 	Color3.fromRGB(255, 90, 120), Color3.fromRGB(255, 215, 60), Color3.fromRGB(120, 230, 255),
@@ -190,7 +217,71 @@ local function run(ore, worldPosition)
 	backdrop.BackgroundTransparency = 1
 	backdrop.ZIndex = 1
 	backdrop.Parent = gui
-	tween(backdrop, 0.4, { BackgroundTransparency = 0.4 })
+	tween(backdrop, 0.4, { BackgroundTransparency = if tier.dark then 0.15 else 0.4 })
+
+	-- Camera shake (for the very rare tiers)
+	local shake = 0
+	local shakeName = "GemCutsceneShake"
+	RunService:BindToRenderStep(shakeName, Enum.RenderPriority.Camera.Value + 1, function()
+		if shake > 0 then
+			local a = shake * 0.025
+			camera.CFrame *= CFrame.Angles((math.random() - 0.5) * a, (math.random() - 0.5) * a, (math.random() - 0.5) * a)
+		end
+	end)
+
+	-- QURORA ONLY: the black-out, the heartbeat and the cracks
+	if tier.intro then
+		backdrop.BackgroundTransparency = 0
+		local whisper, whisperScale = label(gui, {
+			Text = "the ground is shaking...", TextColor3 = Color3.fromRGB(200, 200, 220), ZIndex = 7,
+			Position = UDim2.new(0.5, 0, 0.5, 130), Size = UDim2.fromOffset(500, 30),
+		})
+		whisperScale.Scale = 1
+		whisper.TextTransparency = 1
+		tween(whisper, 0.8, { TextTransparency = 0.2 })
+
+		local heart, heartScale = label(gui, {
+			Text = "?", TextColor3 = Color3.new(1, 1, 1), ZIndex = 7,
+			Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(200, 200),
+		})
+		for beat = 1, 4 do
+			shake = 0.25 * beat
+			heartScale.Scale = 0.6 + beat * 0.15
+			heart.TextColor3 = Color3.fromHSV((beat * 0.2) % 1, 0.4, 1)
+			tween(heartScale, 0.45, { Scale = 0.4 + beat * 0.1 })
+			task.wait(0.55)
+		end
+		whisper.Text = "something impossible is coming..."
+
+		-- Cracks of light spreading out from the middle
+		local cracks = {}
+		for i = 1, 14 do
+			local crack = Instance.new("Frame")
+			crack.AnchorPoint = Vector2.new(0, 0.5)
+			crack.Position = UDim2.fromScale(0.5, 0.5)
+			crack.Size = UDim2.fromOffset(0, 4)
+			crack.Rotation = (i / 14) * 360 + math.random(-10, 10)
+			crack.BackgroundColor3 = Color3.fromHSV(math.random(), 0.25, 1)
+			crack.BorderSizePixel = 0
+			crack.ZIndex = 7
+			crack.Parent = gui
+			tween(crack, 0.25, { Size = UDim2.fromOffset(math.random(350, 900), 4) })
+			table.insert(cracks, crack)
+			shake = 1.2
+			task.wait(0.07)
+		end
+		task.wait(0.35)
+
+		-- BOOM
+		for _, crack in ipairs(cracks) do
+			crack:Destroy()
+		end
+		heart:Destroy()
+		whisper:Destroy()
+		shake = 2
+		tween(camera, 0.3, { FieldOfView = startFov + 15 }, Enum.EasingStyle.Back)
+		backdrop.BackgroundTransparency = 0.15
+	end
 
 	-- Spinning light rays
 	local rays = {}
@@ -229,7 +320,8 @@ local function run(ore, worldPosition)
 	glowCorner.CornerRadius = UDim.new(0.5, 0)
 	glowCorner.Parent = glow
 	glow.Parent = gui
-	tween(glow, 0.5, { Size = UDim2.fromOffset(380, 380) }, Enum.EasingStyle.Back)
+	local glowSize = if tier.big then 460 else 380
+	tween(glow, 0.5, { Size = UDim2.fromOffset(glowSize, glowSize) }, Enum.EasingStyle.Back)
 
 	-- The spinning 3D treasure, shown in a "viewport" (a mini 3D window on the screen)
 	local viewport = Instance.new("ViewportFrame")
@@ -249,7 +341,8 @@ local function run(ore, worldPosition)
 	viewCamera.CFrame = CFrame.lookAt(Vector3.new(0, 1.8, 8.5), Vector3.new(0, 0.7, 0))
 	viewCamera.Parent = viewport
 	viewport.CurrentCamera = viewCamera
-	tween(viewport, 0.55, { Size = UDim2.fromOffset(340, 340) }, Enum.EasingStyle.Back)
+	local viewSize = if tier.big then 420 else 340
+	tween(viewport, 0.55, { Size = UDim2.fromOffset(viewSize, viewSize) }, Enum.EasingStyle.Back)
 
 	-- Words
 	local title, titleScale = label(gui, {
@@ -261,15 +354,58 @@ local function run(ore, worldPosition)
 		Position = UDim2.new(0.5, 0, 0.5, 200), Size = UDim2.fromOffset(600, 58),
 	})
 	local valueText, valueScale = label(gui, {
-		Text = ("Worth %d coins each!"):format(ore.value), ZIndex = 5,
+		Text = ("%s  •  Worth %s coins each!"):format(ore.rarity, formatNumber(ore.value)), ZIndex = 5,
+		TextColor3 = Config.RarityById[ore.rarity].color,
 		Position = UDim2.new(0.5, 0, 0.5, 250), Size = UDim2.fromOffset(600, 32),
 	})
+	local extraScales = {}
+	local odds = Config.OddsOneIn(ore.id)
+	if odds and Config.RarityRank[ore.rarity] >= Config.RarityRank.Legendary then
+		local oddsText, oddsScale = label(gui, {
+			Text = ("Only about 1 in %s blocks!"):format(formatNumber(odds)), ZIndex = 5,
+			TextColor3 = Color3.fromRGB(230, 230, 240),
+			Position = UDim2.new(0.5, 0, 0.5, 286), Size = UDim2.fromOffset(500, 26),
+		})
+		table.insert(extraScales, oddsScale)
+		task.delay(0.6, function()
+			if oddsText.Parent then
+				tween(oddsScale, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
+			end
+		end)
+	end
+	if tier.subtitle then
+		local subtitle, subtitleScale = label(gui, {
+			Text = tier.subtitle, ZIndex = 5,
+			Position = UDim2.new(0.5, 0, 0.5, -152), Size = UDim2.fromOffset(700, 30),
+		})
+		table.insert(extraScales, subtitleScale)
+		task.delay(1.2, function()
+			if subtitle.Parent then
+				tween(subtitleScale, 0.5, { Scale = 1 }, Enum.EasingStyle.Back)
+			end
+		end)
+	end
 	local hint, hintScale = label(gui, {
 		Text = "Click to continue", TextTransparency = 1, ZIndex = 5,
 		Position = UDim2.new(0.5, 0, 1, -50), Size = UDim2.fromOffset(400, 26),
 	})
 	hintScale.Scale = 1
 	tween(titleScale, 0.5, { Scale = 1 }, Enum.EasingStyle.Back)
+	if tier.letters then
+		-- Spell the title out one letter at a time
+		local letters = {}
+		for _, code in utf8.codes(tier.title) do
+			table.insert(letters, utf8.char(code))
+		end
+		title.Text = ""
+		task.spawn(function()
+			for i = 1, #letters do
+				title.Text = table.concat(letters, "", 1, i)
+				shake = 1.5
+				task.wait(0.12)
+			end
+		end)
+	end
 	task.delay(0.25, function()
 		tween(nameScale, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
 	end)
@@ -282,7 +418,8 @@ local function run(ore, worldPosition)
 		end
 	end)
 
-	-- Confetti
+	-- Confetti (very rare finds get several waves)
+	local function confettiWave()
 	for _ = 1, tier.confetti do
 		local piece = Instance.new("Frame")
 		local size = math.random(8, 16)
@@ -302,6 +439,14 @@ local function run(ore, worldPosition)
 			BackgroundTransparency = 1,
 		}, Enum.EasingStyle.Quint)
 	end
+	end
+	for wave = 1, tier.waves or 1 do
+		task.delay((wave - 1) * 1.6, function()
+			if gui.Parent then
+				confettiWave()
+			end
+		end)
+	end
 
 	-- A quick white flash on top of everything
 	local flash = Instance.new("Frame")
@@ -312,10 +457,53 @@ local function run(ore, worldPosition)
 	flash.Parent = gui
 	tween(flash, 0.5, { BackgroundTransparency = 1 })
 
+	-- Shockwave rings that keep bursting out of the middle
+	local function ring()
+		local r = Instance.new("Frame")
+		r.AnchorPoint = Vector2.new(0.5, 0.5)
+		r.Position = UDim2.fromScale(0.5, 0.5)
+		r.Size = UDim2.fromOffset(40, 40)
+		r.BackgroundTransparency = 1
+		r.ZIndex = 3
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0.5, 0)
+		corner.Parent = r
+		local stroke = Instance.new("UIStroke")
+		stroke.Thickness = 6
+		stroke.Color = tier.color
+		stroke.Parent = r
+		r.Parent = gui
+		tween(r, 1.2, { Size = UDim2.fromOffset(1400, 1400) })
+		tween(stroke, 1.2, { Transparency = 1, Thickness = 1 })
+		Debris:AddItem(r, 1.3)
+		return stroke
+	end
+	local rings = {}
+
 	-- Animate every frame: spin the treasure, turn the rays, pulse the glow
 	local start = os.clock()
-	local connection = RunService.RenderStepped:Connect(function()
+	local lastRing = -1
+	if tier.shake then
+		shake = math.max(shake, tier.shake * 1.5)
+	end
+	local connection = RunService.RenderStepped:Connect(function(dt)
 		local t = os.clock() - start
+		if tier.shake then
+			shake = math.max(tier.shake * 0.25, shake - dt * 1.5) -- big jolt, then a gentle rumble
+		end
+		if tier.rings and t - lastRing > (if tier.big then 0.45 else 0.8) and t < tier.duration - 0.5 then
+			lastRing = t
+			table.insert(rings, ring())
+		end
+		if tier.glitch then
+			if t < 1.6 then
+				title.Text = glitchText(6)
+				nameText.Text = glitchText(10)
+			else
+				title.Text = if math.random() < 0.06 then glitchText(3) else tier.title
+				nameText.Text = if math.random() < 0.04 then glitchText(10) else string.upper(ore.name)
+			end
+		end
 		model:PivotTo(CFrame.new(0, math.sin(t * 2) * 0.15, 0) * CFrame.Angles(0, t * 1.6, 0))
 		for i, ray in ipairs(rays) do
 			ray.Rotation = (i - 1) * 180 / tier.rays + t * 25
@@ -334,6 +522,11 @@ local function run(ore, worldPosition)
 			end
 			for _, ray in ipairs(rays) do
 				ray.BackgroundColor3 = colour
+			end
+			for _, stroke in ipairs(rings) do
+				if stroke.Parent then
+					stroke.Color = Color3.fromHSV((t * 0.4 + 0.5) % 1, 0.65, 1)
+				end
 			end
 		end
 	end)
@@ -356,7 +549,8 @@ local function run(ore, worldPosition)
 	for _, ray in ipairs(rays) do
 		tween(ray, 0.35, { BackgroundTransparency = 1 })
 	end
-	for _, s in ipairs({ titleScale, nameScale, valueScale, hintScale }) do
+	shake = 0
+	for _, s in ipairs({ titleScale, nameScale, valueScale, hintScale, table.unpack(extraScales) }) do
 		tween(s, 0.3, { Scale = 0 }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
 	end
 	tween(blur, 0.35, { Size = 0 })
@@ -364,6 +558,7 @@ local function run(ore, worldPosition)
 	task.wait(0.4)
 
 	connection:Disconnect()
+	RunService:UnbindFromRenderStep(shakeName)
 	gui:Destroy()
 	blur:Destroy()
 	camera.FieldOfView = startFov

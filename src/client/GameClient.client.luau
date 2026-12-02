@@ -12,6 +12,7 @@ local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Cutscene = require(script.Parent:WaitForChild("Cutscene"))
+local OwnerMenu = require(script.Parent:WaitForChild("OwnerMenu"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local MineBlock = Remotes:WaitForChild("MineBlock")
 local Notify = Remotes:WaitForChild("Notify")
@@ -21,6 +22,9 @@ local GoToSurface = Remotes:WaitForChild("GoToSurface")
 local BlockBroken = Remotes:WaitForChild("BlockBroken")
 local RareFind = Remotes:WaitForChild("RareFind")
 local Buy = Remotes:WaitForChild("Buy")
+local Announce = Remotes:WaitForChild("Announce")
+local AchievementUnlocked = Remotes:WaitForChild("AchievementUnlocked")
+local EquipTitle = Remotes:WaitForChild("EquipTitle")
 
 local player = Players.LocalPlayer
 local mouse = player:GetMouse()
@@ -30,11 +34,26 @@ local state = {
 	coins = 0,
 	pickaxe = 1,
 	backpack = 1,
+	multiplier = 1,
 	inventory = {},
 	used = 0,
 	capacity = Config.Backpacks[1].capacity,
 	bestDepth = 0,
+	totalMined = 0,
+	totalEarned = 0,
+	harvests = 0,
+	mined = {},
+	achievements = {},
+	title = "",
+	rarest = "",
 }
+
+-- 1234567 -> "1,234,567"
+local function formatNumber(n)
+	local s = tostring(math.floor(n))
+	local formatted = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+	return (formatted:gsub("^,", ""))
+end
 
 -- UI HELPERS --------------------------------------------------------------
 local FONT = Enum.Font.FredokaOne
@@ -122,11 +141,12 @@ local itemsLabel = label(panel, {
 local buttonColumn = make("Frame", {
 	AnchorPoint = Vector2.new(1, 0.5),
 	Position = UDim2.new(1, -12, 0.5, 0),
-	Size = UDim2.fromOffset(130, 110),
+	Size = UDim2.fromOffset(130, 170),
 	BackgroundTransparency = 1,
 }, gui)
 make("UIListLayout", { Padding = UDim.new(0, 10) }, buttonColumn)
 local shopButton = button(buttonColumn, "🛒 Shop", Color3.fromRGB(245, 170, 40), { Size = UDim2.fromOffset(130, 50) })
+local statsButton = button(buttonColumn, "📊 Stats", Color3.fromRGB(150, 90, 230), { Size = UDim2.fromOffset(130, 50) })
 local surfaceButton = button(buttonColumn, "⬆️ Surface", Color3.fromRGB(70, 140, 240), { Size = UDim2.fromOffset(130, 50) })
 
 -- Pop-up messages (top-centre)
@@ -140,11 +160,23 @@ local toast = label(gui, {
 	TextStrokeColor3 = Color3.new(0, 0, 0),
 })
 
+-- Big banner for achievements and amazing finds (just under the messages)
+local banner = label(gui, {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 70),
+	Size = UDim2.fromOffset(640, 40),
+	TextXAlignment = Enum.TextXAlignment.Center,
+	TextStrokeTransparency = 1,
+	TextTransparency = 1,
+	TextStrokeColor3 = Color3.new(0, 0, 0),
+	ZIndex = 5,
+})
+
 -- Shop window (centre, hidden until opened)
 local shop = make("Frame", {
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.fromScale(0.5, 0.5),
-	Size = UDim2.fromOffset(460, 290),
+	Size = UDim2.fromOffset(660, 290),
 	BackgroundColor3 = PANEL_COLOR,
 	Visible = false,
 }, gui)
@@ -163,7 +195,7 @@ local closeButton = button(shop, "X", Color3.fromRGB(220, 60, 60), {
 local function shopCard(xScale, title)
 	local card = make("Frame", {
 		Position = UDim2.new(xScale, 12, 0, 62),
-		Size = UDim2.new(0.5, -18, 1, -74),
+		Size = UDim2.new(1 / 3, -16, 1, -74),
 		BackgroundColor3 = Color3.fromRGB(50, 50, 70),
 	}, shop)
 	round(card)
@@ -187,7 +219,67 @@ local function shopCard(xScale, title)
 end
 
 local pickName, pickStats, pickBuy = shopCard(0, "Next pickaxe")
-local bagName, bagStats, bagBuy = shopCard(0.5, "Next backpack")
+local bagName, bagStats, bagBuy = shopCard(1 / 3, "Next backpack")
+local multName, multStats, multBuy = shopCard(2 / 3, "Coin multiplier")
+
+-- Stats & achievements window (centre, hidden until opened)
+local statsWindow = make("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(680, 430),
+	BackgroundColor3 = PANEL_COLOR,
+	Visible = false,
+}, gui)
+round(statsWindow, 16)
+label(statsWindow, { Text = "📊 Stats & Achievements", Position = UDim2.fromOffset(16, 10), Size = UDim2.new(1, -80, 0, 36) })
+local statsClose = button(statsWindow, "X", Color3.fromRGB(220, 60, 60), {
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -10, 0, 10),
+	Size = UDim2.fromOffset(40, 40),
+})
+local totalsLabel = label(statsWindow, {
+	Position = UDim2.fromOffset(16, 56),
+	Size = UDim2.fromOffset(250, 110),
+	TextScaled = false,
+	TextSize = 15,
+	TextWrapped = true,
+	TextYAlignment = Enum.TextYAlignment.Top,
+	Font = Enum.Font.GothamMedium,
+	TextColor3 = Color3.fromRGB(220, 220, 235),
+})
+label(statsWindow, { Text = "Everything you've mined", Position = UDim2.fromOffset(16, 170), Size = UDim2.fromOffset(250, 22),
+	TextColor3 = Color3.fromRGB(180, 180, 200) })
+local minedList = make("ScrollingFrame", {
+	Position = UDim2.fromOffset(16, 196),
+	Size = UDim2.fromOffset(250, 220),
+	BackgroundColor3 = Color3.fromRGB(22, 22, 34),
+	BorderSizePixel = 0,
+	ScrollBarThickness = 6,
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	CanvasSize = UDim2.new(),
+}, statsWindow)
+round(minedList, 8)
+make("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }, minedList)
+make("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, minedList)
+
+label(statsWindow, { Text = "🏆 Achievements", Position = UDim2.fromOffset(282, 56), Size = UDim2.fromOffset(200, 26),
+	TextColor3 = Color3.fromRGB(255, 215, 90) })
+local removeTitleButton = button(statsWindow, "Take off title", Color3.fromRGB(110, 110, 125), {
+	Position = UDim2.fromOffset(536, 56),
+	Size = UDim2.fromOffset(128, 26),
+})
+local achievementList = make("ScrollingFrame", {
+	Position = UDim2.fromOffset(282, 88),
+	Size = UDim2.fromOffset(382, 328),
+	BackgroundColor3 = Color3.fromRGB(22, 22, 34),
+	BorderSizePixel = 0,
+	ScrollBarThickness = 6,
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	CanvasSize = UDim2.new(),
+}, statsWindow)
+round(achievementList, 8)
+make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, achievementList)
+make("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6), PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 10) }, achievementList)
 
 -- UPDATING THE SCREEN -------------------------------------------------------
 local toastId = 0
@@ -201,6 +293,21 @@ local function showToast(text, color)
 	task.delay(2.5, function()
 		if toastId == myId then
 			TweenService:Create(toast, TweenInfo.new(0.6), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+		end
+	end)
+end
+
+local bannerId = 0
+local function showBanner(text, color)
+	bannerId += 1
+	local myId = bannerId
+	banner.Text = text
+	banner.TextColor3 = color or Color3.new(1, 1, 1)
+	banner.TextTransparency = 0
+	banner.TextStrokeTransparency = 0.1
+	task.delay(5, function()
+		if bannerId == myId then
+			TweenService:Create(banner, TweenInfo.new(0.8), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
 		end
 	end)
 end
@@ -232,10 +339,145 @@ local function refreshShop()
 		bagBuy.Text = "MAXED 🏆"
 		bagBuy.BackgroundColor3 = Color3.fromRGB(110, 110, 125)
 	end
+
+	local nextMult = Config.Multipliers[state.multiplier + 1]
+	if nextMult then
+		multName.Text = nextMult.name
+		multStats.Text = ("Every sale x%d → x%d"):format(Config.Multipliers[state.multiplier].multiplier, nextMult.multiplier)
+		multBuy.Text = ("Buy: %s 💰"):format(formatNumber(nextMult.price))
+		multBuy.BackgroundColor3 = if state.coins >= nextMult.price then Color3.fromRGB(60, 190, 100) else Color3.fromRGB(110, 110, 125)
+	else
+		multName.Text = Config.Multipliers[state.multiplier].name
+		multStats.Text = "The biggest multiplier there is!"
+		multBuy.Text = "MAXED 🏆"
+		multBuy.BackgroundColor3 = Color3.fromRGB(110, 110, 125)
+	end
+end
+
+-- What each achievement asks you to do, in words
+local STAT_WORDS = {
+	totalMined = "Mine %s blocks",
+	bestDepth = "Reach depth %s",
+	totalEarned = "Earn %s coins from selling",
+	harvests = "Harvest %s times on the farm",
+}
+local function describe(achievement)
+	local goal = formatNumber(achievement.goal)
+	if achievement.kind == "ore" then
+		return ("Mine %s %s"):format(goal, Config.OreById[achievement.ore].name)
+	elseif achievement.kind == "rarity" then
+		return ("Find %s %s ore"):format(goal, achievement.rarity)
+	end
+	return (STAT_WORDS[achievement.stat] or "%s"):format(goal)
+end
+
+local function progressOf(achievement)
+	if achievement.kind == "ore" then
+		return state.mined[achievement.ore] or 0
+	elseif achievement.kind == "rarity" then
+		local n = 0
+		for oreId, count in pairs(state.mined) do
+			local ore = Config.OreById[oreId]
+			if ore and ore.rarity == achievement.rarity then
+				n += count
+			end
+		end
+		return n
+	end
+	return state[achievement.stat] or 0
+end
+
+local function refreshStats()
+	if not statsWindow.Visible then
+		return
+	end
+	local rarest = Config.OreById[state.rarest]
+	totalsLabel.Text = table.concat({
+		("Blocks mined: %s"):format(formatNumber(state.totalMined)),
+		("Coins earned: %s"):format(formatNumber(state.totalEarned)),
+		("Deepest dig: %d"):format(state.bestDepth),
+		("Rarest find: %s"):format(if rarest then rarest.name .. " (" .. rarest.rarity .. ")" else "nothing yet"),
+		("Farm harvests: %d"):format(state.harvests),
+		("Title: %s"):format(if state.title ~= "" then state.title else "none"),
+	}, "\n")
+	removeTitleButton.Visible = state.title ~= ""
+
+	for _, child in ipairs(minedList:GetChildren()) do
+		if child:IsA("TextLabel") then
+			child:Destroy()
+		end
+	end
+	local any = false
+	for i = #Config.Ores, 1, -1 do
+		local ore = Config.Ores[i]
+		local count = state.mined[ore.id]
+		if count and count > 0 then
+			any = true
+			label(minedList, {
+				Text = ("%s  ×%s"):format(ore.name, formatNumber(count)),
+				Size = UDim2.new(1, 0, 0, 22),
+				LayoutOrder = #Config.Ores - i,
+				TextColor3 = Config.RarityById[ore.rarity].color,
+				Font = Enum.Font.GothamBold,
+			})
+		end
+	end
+	if not any then
+		label(minedList, { Text = "Nothing yet. Go dig!", Size = UDim2.new(1, 0, 0, 22), TextColor3 = Color3.fromRGB(180, 180, 200) })
+	end
+
+	for _, child in ipairs(achievementList:GetChildren()) do
+		if child:IsA("Frame") then
+			child:Destroy()
+		end
+	end
+	for i, achievement in ipairs(Config.Achievements) do
+		local done = state.achievements[achievement.id] == true
+		local card = make("Frame", {
+			Size = UDim2.new(1, 0, 0, 62),
+			LayoutOrder = (if done then 0 else 1000) + i,
+			BackgroundColor3 = if done then Color3.fromRGB(50, 70, 50) else Color3.fromRGB(45, 45, 62),
+		}, achievementList)
+		round(card, 8)
+		label(card, {
+			Text = (if done then "✅ " else "") .. achievement.name,
+			Position = UDim2.fromOffset(8, 4),
+			Size = UDim2.new(1, -110, 0, 22),
+			TextColor3 = if done then Color3.fromRGB(170, 255, 160) else Color3.new(1, 1, 1),
+		})
+		local progress = math.min(progressOf(achievement), achievement.goal)
+		local reward = ("+%s 💰"):format(formatNumber(achievement.reward))
+		if achievement.title then
+			reward ..= ("  •  title: %s"):format(achievement.title)
+		end
+		label(card, {
+			Text = ("%s  (%s / %s)\n%s"):format(describe(achievement), formatNumber(progress), formatNumber(achievement.goal), reward),
+			Position = UDim2.fromOffset(8, 26),
+			Size = UDim2.new(1, -110, 0, 32),
+			TextScaled = false,
+			TextSize = 12,
+			TextWrapped = true,
+			TextYAlignment = Enum.TextYAlignment.Top,
+			Font = Enum.Font.GothamMedium,
+			TextColor3 = Color3.fromRGB(200, 200, 215),
+		})
+		if done and achievement.title then
+			local wearing = state.title == achievement.title
+			local wear = button(card, if wearing then "Wearing" else "Wear title",
+				if wearing then Color3.fromRGB(110, 110, 125) else Color3.fromRGB(60, 160, 230), {
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.new(1, -8, 0.5, 0),
+				Size = UDim2.fromOffset(92, 32),
+			})
+			wear.Activated:Connect(function()
+				EquipTitle:FireServer(achievement.id)
+			end)
+		end
+	end
 end
 
 local function refreshPanel()
-	coinsLabel.Text = ("💰 %d coins"):format(state.coins)
+	coinsLabel.Text = ("💰 %s coins"):format(formatNumber(state.coins))
 	bagLabel.Text = ("🎒 %d / %d"):format(state.used, state.capacity)
 	bagLabel.TextColor3 = if state.used >= state.capacity then Color3.fromRGB(255, 120, 90) else Color3.new(1, 1, 1)
 	pickLabel.Text = "⛏️ " .. Config.Pickaxes[state.pickaxe].name
@@ -250,7 +492,11 @@ local function refreshPanel()
 		end
 	end
 	itemsLabel.Text = if #parts > 0 then table.concat(parts, "  •  ") else "Backpack is empty"
+	if state.multiplier > 1 then
+		itemsLabel.Text ..= ("\n💸 Selling at x%d coins"):format(Config.Multipliers[state.multiplier].multiplier)
+	end
 	refreshShop()
+	refreshStats()
 end
 
 StateUpdate.OnClientEvent:Connect(function(newState)
@@ -260,9 +506,42 @@ end)
 
 Notify.OnClientEvent:Connect(showToast)
 
+AchievementUnlocked.OnClientEvent:Connect(function(achievementId)
+	local achievement = Config.AchievementById[achievementId]
+	if not achievement then
+		return
+	end
+	local text = ("🏆 %s!  +%s coins"):format(achievement.name, formatNumber(achievement.reward))
+	if achievement.title then
+		text ..= ("  •  New title: %s"):format(achievement.title)
+	end
+	showBanner(text, Color3.fromRGB(255, 215, 90))
+end)
+
+-- Someone in the server found something incredibly rare
+Announce.OnClientEvent:Connect(function(finderName, oreId)
+	local ore = Config.OreById[oreId]
+	if not ore or finderName == player.Name then
+		return -- the finder gets the full cutscene instead
+	end
+	showBanner(("🌟 %s found a %s (%s)!"):format(finderName, ore.name, ore.rarity), Config.RarityById[ore.rarity].color)
+end)
+
 -- BUTTONS -----------------------------------------------------------------
 shopButton.Activated:Connect(function()
 	shop.Visible = not shop.Visible
+	statsWindow.Visible = false
+end)
+statsButton.Activated:Connect(function()
+	statsWindow.Visible = not statsWindow.Visible
+	shop.Visible = false
+	refreshStats()
+end)
+statsClose.Activated:Connect(function()
+	statsWindow.Visible = false
+end)
+removeTitleButton.Activated:Connect(function()
+	EquipTitle:FireServer(nil)
 end)
 closeButton.Activated:Connect(function()
 	shop.Visible = false
@@ -281,6 +560,12 @@ end)
 bagBuy.Activated:Connect(function()
 	tryBuy("backpack")
 end)
+multBuy.Activated:Connect(function()
+	tryBuy("multiplier")
+end)
+
+-- The Owner Menu (only shows up for the game's owner)
+OwnerMenu.Init(gui, { make = make, button = button, label = label, round = round, showToast = showToast })
 
 -- MINING ------------------------------------------------------------------
 -- A white outline shows which block you're about to hit.

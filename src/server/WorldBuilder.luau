@@ -1,7 +1,8 @@
 -- WorldBuilder
 -- ============
 -- Builds the pretty world AROUND the mine: grassy hills, trees, flowers,
--- a pond, a fence, the entrance arch, the market stall and the spawn plaza.
+-- a pond, a fence, the entrance arch, the market stall, the spawn plaza,
+-- the gem farm and the leaderboard boards.
 -- It also adds soft glow and richer colour to the lighting.
 -- (Your sky is left exactly as it is.)
 --
@@ -24,6 +25,8 @@ local ENTRANCE_HALF = 14 -- half the width of the gap in the fence
 local SPAWN_POS = Vector3.new(0, 0, HALF_Z + 26)
 local SELL_POS = Vector3.new(-26, 0, HALF_Z + 26)
 local POND_POS = Vector3.new(85, 0, -80)
+local FARM_POS = Vector3.new(52, 0, HALF_Z + 26) -- east of spawn, down a short path
+local FARM_SIZE = Vector3.new(36, 0, 30)
 
 -- Same "seed" = the trees and rocks land in the same places every time.
 local rng = Random.new(2026)
@@ -133,7 +136,10 @@ local function isClear(x, z, margin)
 		return false -- the mine and fence
 	end
 	if x > -45 and x < 20 and z > HALF_Z + 7 and z < HALF_Z + 52 then
-		return false -- spawn plaza and market stall
+		return false -- spawn plaza, market stall and leaderboards
+	end
+	if math.abs(x - FARM_POS.X) < FARM_SIZE.X / 2 + 6 + margin and math.abs(z - FARM_POS.Z) < FARM_SIZE.Z / 2 + 6 + margin then
+		return false -- the gem farm
 	end
 	if (Vector3.new(x, 0, z) - POND_POS).Magnitude < 22 + margin then
 		return false -- the pond
@@ -415,6 +421,124 @@ local function buildMarketStall(parent)
 	return pad
 end
 
+-- THE GEM FARM ----------------------------------------------------------------
+-- A fenced field east of spawn with plots to plant gems in.
+-- (Planting and growing is handled by the Farm script; this just builds it.)
+local function buildFarm(parent)
+	local farm = Instance.new("Folder")
+	farm.Name = "GemFarm"
+	farm.Parent = parent
+
+	local west = FARM_POS.X - FARM_SIZE.X / 2
+	local east = FARM_POS.X + FARM_SIZE.X / 2
+	local north = FARM_POS.Z - FARM_SIZE.Z / 2
+	local south = FARM_POS.Z + FARM_SIZE.Z / 2
+
+	-- A short stone path from the plaza to the farm gate
+	local pathStart = SPAWN_POS.X + 11
+	part(farm, {
+		Name = "PathToFarm",
+		Size = Vector3.new(west - pathStart, 0.2, 6),
+		Position = Vector3.new((pathStart + west) / 2, 0.1, FARM_POS.Z),
+		Color = Color3.fromRGB(150, 145, 138),
+		Material = Enum.Material.Cobblestone,
+	})
+
+	-- Soft farm ground
+	part(farm, {
+		Name = "FarmGround",
+		Size = Vector3.new(FARM_SIZE.X, 0.2, FARM_SIZE.Z),
+		Position = FARM_POS + Vector3.new(0, 0.1, 0),
+		Color = Color3.fromRGB(120, 160, 70),
+		Material = Enum.Material.LeafyGrass,
+	})
+
+	-- Fence with a gate gap on the side facing spawn
+	local gateHalf = 4
+	fenceSegment(farm, Vector3.new(west, 0, north), Vector3.new(east, 0, north))
+	fenceSegment(farm, Vector3.new(east, 0, north), Vector3.new(east, 0, south))
+	fenceSegment(farm, Vector3.new(east, 0, south), Vector3.new(west, 0, south))
+	fenceSegment(farm, Vector3.new(west, 0, south), Vector3.new(west, 0, FARM_POS.Z + gateHalf))
+	fenceSegment(farm, Vector3.new(west, 0, FARM_POS.Z - gateHalf), Vector3.new(west, 0, north))
+
+	-- Gate sign
+	for _, dz in ipairs({ -gateHalf, gateHalf }) do
+		part(farm, {
+			Name = "GatePost",
+			Size = Vector3.new(1, 8, 1),
+			Position = Vector3.new(west, 4, FARM_POS.Z + dz),
+			Color = DARK_WOOD,
+			Material = Enum.Material.Wood,
+		})
+	end
+	local sign = part(farm, {
+		Name = "FarmSign",
+		Size = Vector3.new(0.5, 2.4, gateHalf * 2 + 2),
+		Position = Vector3.new(west, 8.2, FARM_POS.Z),
+		Color = WOOD,
+		Material = Enum.Material.WoodPlanks,
+	})
+	addText(sign, Enum.NormalId.Left, "🌱 GEM FARM", Color3.fromRGB(170, 255, 140))
+	addText(sign, Enum.NormalId.Right, "🌱 GEM FARM", Color3.fromRGB(170, 255, 140))
+
+	-- Plots: 4 across, 2 rows
+	local plots = {}
+	local columns = 4
+	local rows = math.ceil(Config.FARM_PLOTS / columns)
+	for i = 1, Config.FARM_PLOTS do
+		local col = (i - 1) % columns
+		local row = math.floor((i - 1) / columns)
+		local x = west + 8 + col * ((FARM_SIZE.X - 12) / (columns - 1))
+		local z = FARM_POS.Z + (row - (rows - 1) / 2) * 12
+		part(farm, {
+			Name = "PlotBorder",
+			Size = Vector3.new(7, 0.8, 7),
+			Position = Vector3.new(x, 0.4, z),
+			Color = DARK_WOOD,
+			Material = Enum.Material.WoodPlanks,
+		})
+		local plot = part(farm, {
+			Name = "Plot" .. i,
+			Size = Vector3.new(6, 1, 6),
+			Position = Vector3.new(x, 0.5, z),
+			Color = Color3.fromRGB(85, 58, 38),
+			Material = Enum.Material.Ground,
+		})
+		table.insert(plots, plot)
+	end
+	return plots
+end
+
+-- LEADERBOARD BOARDS ----------------------------------------------------------
+-- Three big boards behind the spawn plaza. The Leaderboards script fills them in.
+local function buildLeaderboards(parent)
+	local folder = Instance.new("Folder")
+	folder.Name = "Leaderboards"
+	folder.Parent = parent
+	local boards = {}
+	local z = SPAWN_POS.Z + 18
+	for i, kind in ipairs({ "Coins", "Depth", "Rarest" }) do
+		local x = SPAWN_POS.X + (i - 2) * 15
+		for _, dx in ipairs({ -5.5, 5.5 }) do
+			part(folder, {
+				Name = "BoardPost",
+				Size = Vector3.new(0.8, 18, 0.8),
+				Position = Vector3.new(x + dx, 9, z + 0.4),
+				Color = DARK_WOOD,
+				Material = Enum.Material.Wood,
+			})
+		end
+		boards[kind] = part(folder, {
+			Name = kind .. "Board",
+			Size = Vector3.new(11, 13, 0.4),
+			Position = Vector3.new(x, 10.5, z),
+			Color = Color3.fromRGB(30, 30, 45),
+			Material = Enum.Material.SmoothPlastic,
+		})
+	end
+	return boards
+end
+
 -- BUILD IT ALL -----------------------------------------------------------------
 function WorldBuilder.Build(parent)
 	setupLighting()
@@ -423,6 +547,8 @@ function WorldBuilder.Build(parent)
 	local spawn = buildSpawn(parent)
 	local sellPad = buildMarketStall(parent)
 	buildFenceAndArch(parent)
+	local farmPlots = buildFarm(parent)
+	local boards = buildLeaderboards(parent)
 
 	local nature = Instance.new("Folder")
 	nature.Name = "Nature"
@@ -449,7 +575,12 @@ function WorldBuilder.Build(parent)
 		end
 	end
 
-	return spawn, sellPad
+	return {
+		spawn = spawn,
+		sellPad = sellPad,
+		farmPlots = farmPlots,
+		boards = boards,
+	}
 end
 
 return WorldBuilder
