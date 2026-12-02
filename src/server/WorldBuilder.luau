@@ -99,9 +99,13 @@ local function buildTerrain()
 	end)
 
 	-- Four slabs of grass that leave a square hole for the mine.
+	-- Smooth terrain draws a completely full top layer about 2 studs higher
+	-- than you'd expect, which buried the sell pad and paths. So the top
+	-- layer is only half filled, keeping the grass flat at ground level (0).
 	local G = GROUND_SIZE
 	local function slab(size, pos)
-		terrain:FillBlock(CFrame.new(pos), size, Enum.Material.Grass)
+		terrain:FillBlock(CFrame.new(pos.X, -6, pos.Z), Vector3.new(size.X, 4, size.Z), Enum.Material.Grass)
+		terrain:FillBlock(CFrame.new(pos.X, -3, pos.Z), Vector3.new(size.X, 2, size.Z), Enum.Material.Grass)
 	end
 	slab(Vector3.new(2 * G, 4, G - HALF_Z), Vector3.new(0, -2, (HALF_Z + G) / 2))
 	slab(Vector3.new(2 * G, 4, G - HALF_Z), Vector3.new(0, -2, -(HALF_Z + G) / 2))
