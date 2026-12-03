@@ -14,6 +14,7 @@ local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Co
 local Cutscene = require(script.Parent:WaitForChild("Cutscene"))
 local OwnerMenu = require(script.Parent:WaitForChild("OwnerMenu"))
 local Social = require(script.Parent:WaitForChild("Social"))
+local Effects = require(script.Parent:WaitForChild("Effects"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local MineBlock = Remotes:WaitForChild("MineBlock")
 local Notify = Remotes:WaitForChild("Notify")
@@ -105,6 +106,19 @@ local function button(parent, text, color, props)
 	local btn = make("TextButton", base, parent)
 	round(btn, 10)
 	make("UIStroke", { Thickness = 2, Color = Color3.new(0, 0, 0), Transparency = 0.6, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, btn)
+	-- A shiny top-to-bottom shade, a little grow when you point at it, and a squish when pressed
+	make("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(185, 185, 200)) }, btn)
+	local scale = make("UIScale", {}, btn)
+	btn.MouseEnter:Connect(function()
+		TweenService:Create(scale, TweenInfo.new(0.12), { Scale = 1.05 }):Play()
+	end)
+	btn.MouseLeave:Connect(function()
+		TweenService:Create(scale, TweenInfo.new(0.12), { Scale = 1 }):Play()
+	end)
+	btn.Activated:Connect(function()
+		scale.Scale = 0.9
+		TweenService:Create(scale, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	end)
 	return btn
 end
 
@@ -492,8 +506,45 @@ local function refreshStats()
 	end
 end
 
+-- Coins count up smoothly, and a "+123" floats up when you earn some
+local shownCoins = nil
+local coinTween = nil
+local coinValue = Instance.new("NumberValue")
+coinValue.Changed:Connect(function(value)
+	coinsLabel.Text = ("💰 %s coins"):format(formatNumber(value))
+end)
+local function animateCoins(target)
+	if shownCoins == nil then
+		shownCoins = target
+		coinValue.Value = target
+		coinsLabel.Text = ("💰 %s coins"):format(formatNumber(target))
+		return
+	end
+	if target == shownCoins then
+		return
+	end
+	local gained = target - shownCoins
+	shownCoins = target
+	if coinTween then
+		coinTween:Cancel()
+	end
+	coinTween = TweenService:Create(coinValue, TweenInfo.new(0.6, Enum.EasingStyle.Quad), { Value = target })
+	coinTween:Play()
+	if gained > 0 then
+		local plus = label(gui, {
+			Text = "+" .. formatNumber(gained),
+			Position = UDim2.fromOffset(262, 16),
+			Size = UDim2.fromOffset(200, 28),
+			TextColor3 = Color3.fromRGB(255, 220, 90),
+			TextStrokeTransparency = 0.2,
+		})
+		TweenService:Create(plus, TweenInfo.new(1.2), { Position = UDim2.fromOffset(262, -10), TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+		Debris:AddItem(plus, 1.3)
+	end
+end
+
 local function refreshPanel()
-	coinsLabel.Text = ("💰 %s coins"):format(formatNumber(state.coins))
+	animateCoins(state.coins)
 	bagLabel.Text = ("🎒 %d / %d"):format(state.used, state.capacity)
 	bagLabel.TextColor3 = if state.used >= state.capacity then Color3.fromRGB(255, 120, 90) else Color3.new(1, 1, 1)
 	pickLabel.Text = "⛏️ " .. Config.Pickaxes[state.pickaxe].name
@@ -613,6 +664,29 @@ end)
 -- The Owner Menu (only shows up for the game's owner)
 OwnerMenu.Init(gui, ui)
 
+-- Clouds, butterflies, the headlamp and the mine zones
+Effects.Init({ showBanner = showBanner })
+
+-- Every window gets a soft shine, and pops open with a little bounce
+local function decorate(frame)
+	if not frame:IsA("Frame") or frame:FindFirstChild("WindowShine") then
+		return
+	end
+	make("UIGradient", { Name = "WindowShine", Rotation = 90, Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(175, 175, 195)) }, frame)
+	if not frame.Visible then
+		local scale = make("UIScale", {}, frame)
+		frame:GetPropertyChangedSignal("Visible"):Connect(function()
+			if frame.Visible then
+				scale.Scale = 0.85
+				TweenService:Create(scale, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+			end
+		end)
+	end
+end
+for _, child in ipairs(gui:GetChildren()) do
+	decorate(child)
+end
+
 -- MINING ------------------------------------------------------------------
 -- A white outline shows which block you're about to hit.
 local outline = make("SelectionBox", {
@@ -652,6 +726,14 @@ local hookedTools = setmetatable({}, { __mode = "k" })
 
 -- A quick wind-up, a hard strike, then back to rest.
 local function swingAnimation(tool, baseGrip)
+	-- Light up the pickaxe's glowing trail for the swing
+	local trail = tool:FindFirstChild("SwingTrail", true)
+	if trail then
+		trail.Enabled = true
+		task.delay(0.3, function()
+			trail.Enabled = false
+		end)
+	end
 	local windUp = TweenService:Create(tool, TweenInfo.new(0.06, Enum.EasingStyle.Quad), { Grip = baseGrip * CFrame.Angles(math.rad(25), 0, 0) })
 	local strike = TweenService:Create(tool, TweenInfo.new(0.07, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Grip = baseGrip * CFrame.Angles(math.rad(-60), 0, 0) })
 	local recover = TweenService:Create(tool, TweenInfo.new(0.12, Enum.EasingStyle.Quad), { Grip = baseGrip })
@@ -666,6 +748,7 @@ end
 
 -- Little crumbs that fly out when a block breaks.
 local function crumbBurst(position, color)
+	Effects.Dust(position, color)
 	for _ = 1, 8 do
 		local crumb = Instance.new("Part")
 		crumb.Size = Vector3.one * (0.4 + math.random() * 0.6)
@@ -763,6 +846,7 @@ local function startMining(tool, baseGrip)
 			local block = getTargetBlock()
 			if block then
 				MineBlock:FireServer(block)
+				Effects.HitSparks(mouse.Hit.Position, Config.Pickaxes[state.pickaxe].tipColor)
 				swingAnimation(tool, baseGrip)
 			end
 			task.wait(Config.Pickaxes[state.pickaxe].cooldown)

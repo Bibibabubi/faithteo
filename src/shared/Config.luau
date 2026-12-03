@@ -44,12 +44,13 @@ Config.Rarities = {
 	{ id = "Qurora", color = Color3.fromRGB(255, 150, 255), rainbow = true },
 	{ id = "Funky", color = Color3.fromRGB(255, 200, 60), rainbow = true },
 	{ id = "Primordial", color = Color3.fromRGB(255, 110, 40), rainbow = true },
+	{ id = "Party", color = Color3.fromRGB(255, 90, 220), rainbow = true },
 }
 
 -- Which cutscene each rarity gets (used for the new gems below)
 Config.CutsceneForRarity = {
 	Rare = "rare", Epic = "epic", Legendary = "legendary", Mythic = "mythic", Secret = "secret",
-	["???"] = "unknown", Qurora = "qurora", Funky = "funky", Primordial = "primordial",
+	["???"] = "unknown", Qurora = "qurora", Funky = "funky", Primordial = "primordial", Party = "partyrare",
 }
 
 -- ORES -----------------------------------------------------------------
@@ -173,6 +174,39 @@ local DEEP_GEMS = {
 	{ "DinoEgg", "Ancient Dino Egg", "Primordial", { 120, 200, 120 }, "pearl", 475, 0.0004, 18000000, 190 },
 	{ "VolcanoHeart", "Volcano Heart", "Primordial", { 255, 60, 20 }, "flame", 480, 0.0003, 20000000, 200 },
 	{ "CrownTRex", "Crown T-Rex", "Primordial", { 255, 200, 40 }, "trex", 490, 0.0002, 100000000, 250, { size = "Very Big", cutscene = "trex" } },
+
+	-- The party update
+	{ "Quartz", "Quartz", "Uncommon", { 240, 240, 250 }, "spikes", 25, 7, 18, 6 },
+	{ "Jade", "Jade", "Rare", { 60, 180, 110 }, "spikes", 45, 3.5, 110, 12 },
+	{ "Opal", "Opal", "Rare", { 230, 200, 255 }, "pearl", 55, 3, 140, 14 },
+	{ "Garnet", "Garnet", "Epic", { 150, 20, 40 }, "diamond", 75, 2, 260, 18 },
+	{ "Peridot", "Peridot", "Epic", { 170, 230, 60 }, "spikes", 95, 1.8, 320, 20 },
+	{ "Glowshroom", "Glowshroom", "Epic", { 90, 255, 200 }, "mushroom", 120, 1.5, 500, 22 },
+	{ "CoralCrystal", "Coral Crystal", "Legendary", { 255, 120, 140 }, "spikes", 140, 0.8, 1800, 35 },
+	{ "RocketShard", "Rocket Shard", "Legendary", { 230, 230, 240 }, "rocket", 180, 0.7, 2800, 40 },
+	{ "NeonNote", "Neon Note", "Legendary", { 80, 255, 255 }, "note", 200, 0.7, 3200, 42 },
+	{ "StormCrystal", "Storm Crystal", "Legendary", { 150, 170, 255 }, "bolt", 230, 0.6, 3500, 44 },
+	{ "AuroraShard", "Aurora Shard", "Mythic", { 120, 255, 200 }, "spikes", 240, 0.2, 12000, 55, { rainbow = true } },
+	{ "CometTail", "Comet Tail", "Mythic", { 180, 230, 255 }, "star", 270, 0.18, 14000, 58 },
+	{ "MermaidPearl", "Mermaid Pearl", "Mythic", { 120, 230, 220 }, "pearl", 290, 0.16, 16000, 60 },
+	{ "RhythmNote", "Rhythm Note", "Mythic", { 255, 90, 200 }, "note", 310, 0.15, 18000, 62 },
+	{ "ShadowFang", "Shadow Fang", "Secret", { 70, 45, 110 }, "fang", 340, 0.04, 60000, 80 },
+	{ "PixelCube", "Pixel Cube", "Secret", { 80, 255, 120 }, "cube", 350, 0.035, 65000, 82 },
+	{ "RocketCore", "Rocket Core", "Secret", { 255, 140, 40 }, "rocket", 360, 0.03, 70000, 84 },
+	{ "NightmareEye", "Nightmare Eye", "???", { 160, 0, 255 }, "eye", 400, 0.009, 220000, 100 },
+	{ "HypnoSpiral", "Hypno Spiral", "???", { 255, 255, 255 }, "spiral", 410, 0.008, 240000, 102, { rainbow = true } },
+	{ "GhostMushroom", "Ghost Mushroom", "???", { 200, 255, 255 }, "mushroom", 420, 0.008, 250000, 104 },
+	{ "StarlightCrown", "Starlight Crown", "Qurora", { 255, 240, 180 }, "crown", 440, 0.0025, 1300000, 130 },
+	{ "NebulaHeart", "Nebula Heart", "Qurora", { 180, 120, 255 }, "heart", 450, 0.0025, 1400000, 132 },
+	{ "Supernova", "Supernova", "Qurora", { 255, 255, 200 }, "star", 455, 0.002, 1600000, 135 },
+	{ "BassDrop", "Bass Drop", "Funky", { 255, 80, 160 }, "note", 460, 0.0009, 6000000, 155, { rainbow = true } },
+	{ "FunkyMushroom", "Funky Mushroom", "Funky", { 255, 200, 60 }, "mushroom", 465, 0.0008, 6500000, 158, { rainbow = true } },
+	{ "MoonwalkMoon", "Moonwalk Moon", "Funky", { 220, 220, 255 }, "crescent", 470, 0.0008, 7000000, 160, { rainbow = true } },
+	{ "SpinoSpike", "Spino Spike", "Primordial", { 60, 200, 150 }, "fang", 480, 0.00025, 25000000, 210 },
+	{ "MeteorFossil", "Meteor Fossil", "Primordial", { 255, 90, 40 }, "orb", 485, 0.0002, 30000000, 220 },
+	{ "ConfettiCluster", "Confetti Cluster", "Party", { 255, 120, 220 }, "spikes", 490, 0.0001, 150000000, 300, { rainbow = true } },
+	{ "GlowStick", "Glow Stick Shard", "Party", { 120, 255, 120 }, "bolt", 492, 0.00008, 200000000, 320, { rainbow = true } },
+	{ "PartyGem", "Party Gem", "Party", { 255, 255, 255 }, "disco", 495, 0.00003, 1000000000, 400, { size = "Very Big", cutscene = "party" } },
 }
 for _, g in ipairs(DEEP_GEMS) do
 	local extras = g[10] or {}
@@ -323,7 +357,7 @@ Config.FARM_HARVEST_MIN = 2
 Config.FARM_HARVEST_MAX = 3
 Config.GrowSeconds = { -- by rarity: rarer gems take longer to grow
 	Uncommon = 30, Rare = 60, Epic = 90, Legendary = 150,
-	Mythic = 240, Secret = 360, ["???"] = 480, Qurora = 600, Funky = 900, Primordial = 1200,
+	Mythic = 240, Secret = 360, ["???"] = 480, Qurora = 600, Funky = 900, Primordial = 1200, Party = 1500,
 }
 
 -- ACHIEVEMENTS -------------------------------------------------------------
@@ -357,6 +391,8 @@ Config.Achievements = {
 	{ id = "Mutant50", name = "Mutant Collector", kind = "stat", stat = "mutations", goal = 50, reward = 500000, title = "Mutant" },
 	{ id = "Primordial1", name = "Fossil Hunter", kind = "rarity", rarity = "Primordial", goal = 1, reward = 10000000, title = "Fossil Hunter" },
 	{ id = "CrownTRex1", name = "KING OF EVERYTHING", kind = "ore", ore = "CrownTRex", goal = 1, reward = 100000000, title = "👑 T-REX KING 👑" },
+	{ id = "Party1", name = "Let's Party!", kind = "rarity", rarity = "Party", goal = 1, reward = 200000000, title = "🎉 Party Starter" },
+	{ id = "PartyGem1", name = "THE ULTIMATE PARTY", kind = "ore", ore = "PartyGem", goal = 1, reward = 1000000000, title = "🪩 PARTY KING 🪩" },
 }
 
 -- Quick lookups ----------------------------------------------------------

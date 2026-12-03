@@ -5,7 +5,9 @@
 --   eye   -> Dragon Eye         heart -> Qurora Heart     ring  -> Ouroboros Gem
 --   pearl -> Void Pearl         fang  -> Crystal Aura Fang
 --   tiki  -> Tiki Tiki Funk     trex  -> Crown T-Rex (a dino skull wearing a crown)
---   and also: crescent, bolt, snowflake, cube, spiral, diamond, leaf, crown
+--   disco -> Party Gem (a glittering disco ball)
+--   and also: crescent, bolt, snowflake, cube, spiral, diamond, leaf, crown,
+--   note, mushroom, rocket
 -- Gems without a shape get a cluster of pointed crystals.
 --
 -- The same shapes are used in the mine, in your hand, on the farm and in the
@@ -196,6 +198,52 @@ function GemShapes.Build(ore)
 			p({ Size = Vector3.new(w, 0.5, 0.25), CFrame = CFrame.new(0, i * 0.45, 0) })
 		end
 		p({ Size = Vector3.new(0.15, 3.6, 0.3), CFrame = CFrame.new(0, -0.3, 0.05), Color = ore.color:Lerp(Color3.fromRGB(30, 80, 20), 0.6) })
+	elseif shape == "disco" then
+		-- A disco ball: a dark ball covered in glowing mirror tiles, hanging on a chain
+		ball(2.4, Vector3.zero, { Color = Color3.fromRGB(60, 60, 75), Material = Enum.Material.SmoothPlastic })
+		local tile = 0
+		for ring = -3, 3 do
+			local lat = math.rad(ring * 22.5)
+			local count = math.max(5, math.floor(16 * math.cos(lat) + 0.5))
+			for j = 1, count do
+				tile += 1
+				local lon = (j / count) * math.pi * 2 + ring * 0.3
+				local dir = Vector3.new(math.cos(lat) * math.cos(lon), math.sin(lat), math.cos(lat) * math.sin(lon))
+				local colourful = tile % 4 == 0
+				p({ Size = Vector3.new(0.42, 0.42, 0.1), CFrame = CFrame.lookAt(dir * 1.22, dir * 2),
+					Color = if colourful then Color3.fromHSV((tile * 0.13) % 1, 0.7, 1) else Color3.fromRGB(235, 240, 255),
+					rainbow = colourful })
+			end
+		end
+		p({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.4, 0.12, 0.12), CFrame = CFrame.new(0, 1.9, 0) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = Color3.fromRGB(200, 200, 210), Material = Enum.Material.Metal })
+	elseif shape == "note" then
+		-- A music note
+		ball(1.3, Vector3.new(-0.35, -1.1, 0))
+		p({ Size = Vector3.new(0.28, 2.8, 0.28), CFrame = CFrame.new(0.25, 0.25, 0) })
+		p({ Size = Vector3.new(1, 0.3, 0.28), CFrame = CFrame.new(0.65, 1.35, 0) * CFrame.Angles(0, 0, math.rad(-30)) })
+		p({ Size = Vector3.new(0.9, 0.3, 0.28), CFrame = CFrame.new(0.65, 0.9, 0) * CFrame.Angles(0, 0, math.rad(-30)),
+			Color = ore.color:Lerp(WHITE, 0.4) })
+	elseif shape == "mushroom" then
+		p({ Size = Vector3.new(0.8, 1.6, 0.8), CFrame = CFrame.new(0, -0.9, 0), Color = ore.color:Lerp(WHITE, 0.65) })
+		p({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.5, 2.8, 2.8), CFrame = CFrame.new(0, 0, 0) * CFrame.Angles(0, 0, math.rad(90)) })
+		ball(2.2, Vector3.new(0, 0.35, 0))
+		for i = 1, 6 do
+			local a = i * 1.05
+			ball(0.38, Vector3.new(math.cos(a) * 0.85, 0.75 + (i % 2) * 0.25, math.sin(a) * 0.85), { Color = WHITE, rainbow = false })
+		end
+	elseif shape == "rocket" then
+		p({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(2.4, 1.1, 1.1), CFrame = CFrame.new(0, 0.1, 0) * CFrame.Angles(0, 0, math.rad(90)) })
+		ball(1.1, Vector3.new(0, 1.35, 0), { Color = ore.color:Lerp(Color3.fromRGB(255, 60, 60), 0.5) })
+		p({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.1, 0.5, 0.5), CFrame = CFrame.new(0, 0.5, 0.55) * CFrame.Angles(0, math.rad(90), 0),
+			Color = Color3.fromRGB(90, 200, 255) })
+		for i = 0, 2 do
+			local spin = CFrame.Angles(0, math.rad(i * 120), 0)
+			p({ ClassName = "WedgePart", Size = Vector3.new(0.15, 0.9, 0.7), CFrame = spin * CFrame.new(0, -0.9, 0.75),
+				Color = ore.color:Lerp(Color3.fromRGB(255, 60, 60), 0.5) })
+		end
+		ball(0.9, Vector3.new(0, -1.45, 0), { Color = Color3.fromRGB(255, 160, 40) })
+		ball(0.5, Vector3.new(0, -1.95, 0), { Color = Color3.fromRGB(255, 240, 120) })
 	elseif shape == "crown" or shape == "trex" then
 		local gold = if shape == "trex" then Color3.fromRGB(255, 200, 40) else ore.color
 		local crownY = 1.5

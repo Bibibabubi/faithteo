@@ -181,6 +181,22 @@ local function addShape(block, ore)
 	light.Brightness = 2
 	light.Shadows = false
 	light.Parent = block
+	if ore.rarity == "Party" then
+		CollectionService:AddTag(light, "PartyLight") -- slowly cycles through every colour
+	end
+end
+
+-- Little twinkles floating off gem blocks, so they catch your eye in the dark
+local function addSparkle(block, ore)
+	local sparkle = Instance.new("ParticleEmitter")
+	sparkle.Color = ColorSequence.new(ore.color, Color3.new(1, 1, 1))
+	sparkle.LightEmission = 1
+	sparkle.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.3, 0.35), NumberSequenceKeypoint.new(1, 0) })
+	sparkle.Lifetime = NumberRange.new(0.8, 1.4)
+	sparkle.Rate = 3
+	sparkle.Speed = NumberRange.new(0.5, 1.5)
+	sparkle.SpreadAngle = Vector2.new(180, 180)
+	sparkle.Parent = block
 end
 
 local function makeBlock(ore, position, depth)
@@ -201,6 +217,9 @@ local function makeBlock(ore, position, depth)
 			addShape(part, ore)
 		else
 			addNuggets(part, ore)
+		end
+		if ore.style == "gem" then
+			addSparkle(part, ore)
 		end
 	else
 		part.Color = vary(ore.color, 0.08)
@@ -286,6 +305,58 @@ local function buildTorches(parent)
 	end
 end
 
+-- Glowing crystals growing out of the mine walls. Their colour matches the
+-- zone: amber near the top, red in the magma, icy blue, purple, then cosmic.
+local function zoneColor(layer)
+	if layer <= 90 then
+		return Color3.fromRGB(255, 190, 90)
+	elseif layer <= 145 then
+		return Color3.fromRGB(170, 90, 255)
+	elseif layer <= 245 then
+		return Color3.fromRGB(255, 80, 30)
+	elseif layer <= 345 then
+		return Color3.fromRGB(120, 220, 255)
+	elseif layer <= 445 then
+		return Color3.fromRGB(200, 60, 255)
+	end
+	return Color3.fromRGB(90, 160, 255)
+end
+
+local function buildWallCrystals(parent)
+	local folder = Instance.new("Folder")
+	folder.Name = "WallCrystals"
+	local rng = Random.new(77)
+	local walls = {
+		{ Vector3.new(HALF_X, 0, 0), -Vector3.xAxis, Vector3.zAxis },
+		{ Vector3.new(-HALF_X, 0, 0), Vector3.xAxis, Vector3.zAxis },
+		{ Vector3.new(0, 0, HALF_Z), -Vector3.zAxis, Vector3.xAxis },
+		{ Vector3.new(0, 0, -HALF_Z), Vector3.zAxis, Vector3.xAxis },
+	}
+	for layer = 6, D, 6 do
+		local colour = zoneColor(layer)
+		for _, wall in ipairs(walls) do
+			local along = rng:NextNumber(-HALF_X + 4, HALF_X - 4)
+			local base = wall[1] + wall[3] * along + Vector3.new(0, -(layer - 0.5) * BS + rng:NextNumber(-2, 2), 0)
+			for k = 1, 2 do
+				local size = Vector3.new(0.5, rng:NextNumber(1.2, 2.2), 0.5) * (if k == 1 then 1 else 0.7)
+				local tilt = CFrame.Angles(rng:NextNumber(-0.4, 0.4), 0, rng:NextNumber(-0.4, 0.4))
+				makePart(folder, {
+					Name = "WallCrystal",
+					Size = size,
+					CFrame = CFrame.lookAt(base, base + wall[2]) * CFrame.Angles(math.rad(-70), 0, 0) * tilt * CFrame.new(k * 0.5 - 0.75, 0, 0),
+					Color = colour,
+					Material = Enum.Material.Neon,
+					CanCollide = false,
+					CanQuery = false,
+					CanTouch = false,
+					CastShadow = false,
+				})
+			end
+		end
+	end
+	folder.Parent = parent
+end
+
 -- Builds everything. Called once when the server starts.
 function MineGenerator.Build()
 	-- The default Roblox templates come with a baseplate and spawn that would
@@ -331,6 +402,7 @@ function MineGenerator.Build()
 	bedrockPart("Floor", Vector3.new(W * BS + 2 * BS, BS, L * BS + 2 * BS), Vector3.new(0, -mineHeight - BS / 2, 0))
 
 	buildTorches(world)
+	buildWallCrystals(world)
 	generateTopLayer()
 
 	-- Make rainbow gems shimmer through every colour, and glitchy gems flicker.
@@ -343,6 +415,9 @@ function MineGenerator.Build()
 			for _, part in ipairs(CollectionService:GetTagged("Glitch")) do
 				part.Color = if math.random() < 0.5 then Color3.fromRGB(255, 40, 200) else Color3.fromRGB(40, 255, 255)
 				part.Transparency = if math.random() < 0.15 then 0.8 else 0
+			end
+			for _, light in ipairs(CollectionService:GetTagged("PartyLight")) do
+				light.Color = Color3.fromHSV((hue * 2) % 1, 0.8, 1) -- a smooth colour cycle, not a flash
 			end
 			task.wait(0.1)
 		end

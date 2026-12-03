@@ -2,7 +2,8 @@
 -- ============
 -- Builds the pretty world AROUND the mine: grassy hills, trees, flowers,
 -- a pond, a fence, the entrance arch, the market stall, the spawn plaza,
--- the gem farm and the leaderboard boards.
+-- the gem farm, the leaderboard boards, a fountain, lanterns, clouds and
+-- fireflies. It also runs the day-night cycle.
 -- It also adds soft glow and richer colour to the lighting.
 -- (Your sky is left exactly as it is.)
 --
@@ -539,6 +540,203 @@ local function buildLeaderboards(parent)
 	return boards
 end
 
+-- FOUNTAIN (beside the plaza, near the mine entrance) --------------------------------
+local FOUNTAIN_POS = Vector3.new(-14, 0, HALF_Z + 12)
+
+local function buildFountain(parent)
+	local folder = Instance.new("Folder")
+	folder.Name = "Fountain"
+	folder.Parent = parent
+	local function cylinder(name, radius, height, y, props)
+		local c = part(folder, {
+			Name = name,
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(height, radius * 2, radius * 2),
+			CFrame = CFrame.new(FOUNTAIN_POS + Vector3.new(0, y, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+		})
+		for prop, value in pairs(props) do
+			(c :: any)[prop] = value
+		end
+		return c
+	end
+	local stone = Color3.fromRGB(190, 185, 175)
+	cylinder("Rim", 5, 1.4, 0.7, { Color = stone, Material = Enum.Material.Cobblestone })
+	cylinder("Water", 4.4, 0.2, 1.35, { Color = Color3.fromRGB(90, 170, 255), Material = Enum.Material.Glass, Transparency = 0.25, CanCollide = false })
+	cylinder("Pillar", 0.7, 3.4, 2.4, { Color = stone, Material = Enum.Material.Marble })
+	cylinder("Bowl", 1.8, 0.5, 4.2, { Color = stone, Material = Enum.Material.Marble })
+	local top = cylinder("TopWater", 1.5, 0.15, 4.5, { Color = Color3.fromRGB(110, 190, 255), Material = Enum.Material.Glass, Transparency = 0.2, CanCollide = false })
+
+	-- Water spraying up and falling back down
+	local spray = Instance.new("ParticleEmitter")
+	spray.Color = ColorSequence.new(Color3.fromRGB(200, 235, 255), Color3.fromRGB(120, 190, 255))
+	spray.Transparency = NumberSequence.new(0.2, 0.9)
+	spray.Size = NumberSequence.new(0.35, 0.15)
+	spray.Speed = NumberRange.new(9, 12)
+	spray.SpreadAngle = Vector2.new(14, 14)
+	spray.Acceleration = Vector3.new(0, -28, 0)
+	spray.Lifetime = NumberRange.new(0.8, 1)
+	spray.Rate = 60
+	spray.EmissionDirection = Enum.NormalId.Top
+	spray.Parent = top
+	addLight(top, Color3.fromRGB(150, 210, 255), 14, 0.8)
+
+	-- A few lucky coins at the bottom
+	for i = 1, 7 do
+		local a = i * 0.9
+		part(folder, {
+			Name = "Coin",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(0.12, 0.6, 0.6),
+			CFrame = CFrame.new(FOUNTAIN_POS + Vector3.new(math.cos(a) * 2.6, 1.28, math.sin(a) * 2.6)) * CFrame.Angles(0, a, math.rad(90)),
+			Color = Color3.fromRGB(255, 205, 60),
+			Material = Enum.Material.Foil,
+			CanCollide = false,
+		})
+	end
+end
+
+-- LANTERNS along the paths (they glow at night) -------------------------------------
+local function buildLanterns(parent)
+	local folder = Instance.new("Folder")
+	folder.Name = "Lanterns"
+	folder.Parent = parent
+	local spots = {}
+	for _, angle in ipairs({ 45, 135, 225, 315 }) do -- around the plaza
+		local a = math.rad(angle)
+		table.insert(spots, SPAWN_POS + Vector3.new(math.cos(a) * 13.5, 0, math.sin(a) * 13.5))
+	end
+	for _, x in ipairs({ 17, 25, 33 }) do -- the farm path
+		table.insert(spots, Vector3.new(x, 0, SPAWN_POS.Z - 4.5))
+	end
+	table.insert(spots, Vector3.new(-5.5, 0, HALF_Z + 7)) -- the mine path
+	table.insert(spots, Vector3.new(5.5, 0, HALF_Z + 7))
+	table.insert(spots, Vector3.new(-15, 0, SPAWN_POS.Z + 4)) -- the shop path
+	for _, spot in ipairs(spots) do
+		part(folder, {
+			Name = "LanternPost",
+			Size = Vector3.new(0.5, 6, 0.5),
+			Position = spot + Vector3.new(0, 3, 0),
+			Color = Color3.fromRGB(45, 40, 45),
+			Material = Enum.Material.Metal,
+		})
+		part(folder, {
+			Name = "LanternCap",
+			Size = Vector3.new(1.5, 0.3, 1.5),
+			Position = spot + Vector3.new(0, 7.15, 0),
+			Color = Color3.fromRGB(45, 40, 45),
+			Material = Enum.Material.Metal,
+		})
+		local glow = part(folder, {
+			Name = "LanternGlow",
+			Size = Vector3.new(1.1, 1.1, 1.1),
+			Position = spot + Vector3.new(0, 6.45, 0),
+			Color = Color3.fromRGB(255, 210, 120),
+			Material = Enum.Material.Neon,
+			CanCollide = false,
+		})
+		local light = addLight(glow, Color3.fromRGB(255, 200, 120), 20, 1.4)
+		light.Name = "LanternLight"
+	end
+	return folder
+end
+
+-- CLOUDS (your screen makes them drift slowly across the sky) ------------------------
+local function buildClouds(parent)
+	local folder = Instance.new("Folder")
+	folder.Name = "Clouds"
+	folder.Parent = parent
+	for _ = 1, 14 do
+		local model = Instance.new("Model")
+		model.Name = "Cloud"
+		local centre = Vector3.new(rng:NextNumber(-240, 240), rng:NextNumber(115, 160), rng:NextNumber(-240, 240))
+		for k = 1, rng:NextInteger(4, 7) do
+			local size = rng:NextNumber(10, 22)
+			local cloudPart = part(model, {
+				Name = "Puff",
+				Shape = Enum.PartType.Ball,
+				Size = Vector3.one * size,
+				Position = centre + Vector3.new(rng:NextNumber(-14, 14), rng:NextNumber(-3, 4), rng:NextNumber(-8, 8)),
+				Color = Color3.new(1, 1, 1),
+				Material = Enum.Material.SmoothPlastic,
+				Transparency = 0.12,
+				CanCollide = false,
+				CanQuery = false,
+				CanTouch = false,
+				CastShadow = false,
+			})
+			if k == 1 then
+				model.PrimaryPart = cloudPart
+			end
+		end
+		model.Parent = folder
+	end
+end
+
+-- FIREFLIES (they come out at night) ---------------------------------------------------
+local function buildFireflies(parent)
+	local folder = Instance.new("Folder")
+	folder.Name = "Fireflies"
+	folder.Parent = parent
+	for _ = 1, 24 do
+		local spot = randomSpot(40, 140, 0)
+		if spot then
+			local holder = part(folder, {
+				Name = "FireflySpot",
+				Size = Vector3.new(14, 6, 14),
+				Position = spot + Vector3.new(0, 4, 0),
+				Transparency = 1,
+				CanCollide = false,
+				CanQuery = false,
+				CanTouch = false,
+			})
+			local flies = Instance.new("ParticleEmitter")
+			flies.Name = "Fireflies"
+			flies.Color = ColorSequence.new(Color3.fromRGB(220, 255, 120))
+			flies.LightEmission = 1
+			flies.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.5, 0.3), NumberSequenceKeypoint.new(1, 0) })
+			flies.Lifetime = NumberRange.new(3, 5)
+			flies.Rate = 4
+			flies.Speed = NumberRange.new(0.3, 1)
+			flies.SpreadAngle = Vector2.new(180, 180)
+			flies.Enabled = false
+			flies.Parent = holder
+		end
+	end
+	return folder
+end
+
+-- DAY AND NIGHT -------------------------------------------------------------------------
+-- A full day takes 12 minutes: 8 minutes of daytime, 4 of night.
+-- At night the lanterns light up and the fireflies come out.
+local function startDayNight(lanterns, fireflies)
+	Lighting.ClockTime = 9
+	task.spawn(function()
+		local wasNight = nil
+		while true do
+			local t = Lighting.ClockTime
+			local isNight = t >= 18.5 or t < 6
+			-- hours per real second: daytime is 12 hours in 8 minutes, night 12 hours in 4 minutes
+			local step = (if isNight then 12 / 240 else 12 / 480) * 0.5
+			Lighting.ClockTime = (t + step) % 24
+			if isNight ~= wasNight then
+				wasNight = isNight
+				for _, light in ipairs(lanterns:GetDescendants()) do
+					if light:IsA("PointLight") then
+						light.Brightness = if isNight then 2 else 0.6
+					end
+				end
+				for _, flies in ipairs(fireflies:GetDescendants()) do
+					if flies:IsA("ParticleEmitter") then
+						flies.Enabled = isNight
+					end
+				end
+				Lighting.OutdoorAmbient = if isNight then Color3.fromRGB(70, 75, 110) else Color3.fromRGB(128, 128, 128)
+			end
+			task.wait(0.5)
+		end
+	end)
+end
+
 -- BUILD IT ALL -----------------------------------------------------------------
 function WorldBuilder.Build(parent)
 	setupLighting()
@@ -549,6 +747,11 @@ function WorldBuilder.Build(parent)
 	buildFenceAndArch(parent)
 	local farmPlots = buildFarm(parent)
 	local boards = buildLeaderboards(parent)
+	buildFountain(parent)
+	local lanterns = buildLanterns(parent)
+	buildClouds(parent)
+	local fireflies = buildFireflies(parent)
+	startDayNight(lanterns, fireflies)
 
 	local nature = Instance.new("Folder")
 	nature.Name = "Nature"

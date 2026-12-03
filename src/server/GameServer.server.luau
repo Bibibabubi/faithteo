@@ -424,6 +424,27 @@ local function makePickaxe(level)
 		end
 	end
 
+	-- A glowing trail that streaks behind the head when you swing
+	local trailStart = Instance.new("Attachment")
+	trailStart.Name = "TrailStart"
+	trailStart.Position = Vector3.new(0, 1.85, 1.3)
+	trailStart.Parent = handle
+	local trailEnd = Instance.new("Attachment")
+	trailEnd.Name = "TrailEnd"
+	trailEnd.Position = Vector3.new(0, 1.85, -1.3)
+	trailEnd.Parent = handle
+	local trail = Instance.new("Trail")
+	trail.Name = "SwingTrail"
+	trail.Attachment0 = trailStart
+	trail.Attachment1 = trailEnd
+	trail.Color = ColorSequence.new(info.headColor, info.tipColor)
+	trail.Transparency = NumberSequence.new(0.15, 1)
+	trail.LightEmission = 0.7
+	trail.Lifetime = 0.22
+	trail.FaceCamera = true
+	trail.Enabled = false -- your own screen switches it on while you swing
+	trail.Parent = handle
+
 	if info.sparkles then
 		local sparkles = Instance.new("Sparkles")
 		sparkles.SparkleColor = info.tipColor

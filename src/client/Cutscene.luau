@@ -28,6 +28,14 @@
 --      then rainbow, then red, yellow and orange
 --   4. the Crown T-Rex sealed inside a glowing ball: TAP to crack it open
 --   5. it SHATTERS, the T-Rex roars, and the biggest reveal in the game
+--
+-- PARTY GEM, the most overpowered gem, gets a CONCERT: the crowd, a countdown,
+-- then the drop: sweeping spotlights, lasers, disco-ball sparkles, confetti.
+--
+-- FLASHING LIGHTS SAFETY: before the Crown T-Rex and Party Gem cutscenes, a
+-- warning screen lets the player pick the flashing version or a calm version
+-- (calm is chosen automatically if nobody answers). Even the flashing version
+-- never flashes more than 3 times a second.
 
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
@@ -66,8 +74,75 @@ local TIERS = {
 		subtitle = "A TREASURE FROM THE AGE OF THE DINOSAURS" },
 	trex = { title = "👑 CROWN T-REX 👑", color = Color3.fromRGB(255, 200, 40), duration = 14, rays = 48, confetti = 120, sparkles = 800,
 		rainbow = true, dark = true, shake = 1.5, rings = true, intro = "trex", letters = true, waves = 5, big = true, beat = true,
-		subtitle = "THE KING OF EVERY TREASURE THAT HAS EVER EXISTED" },
+		flashing = true, subtitle = "THE KING OF EVERY TREASURE THAT HAS EVER EXISTED" },
+	partyrare = { title = "🎉 PARTY FIND! 🎉", color = Color3.fromRGB(255, 90, 220), duration = 8, rays = 34, confetti = 110, sparkles = 400,
+		rainbow = true, dark = true, shake = 0.8, rings = true, beat = true, waves = 3, big = true },
+	party = { title = "🪩 PARTY GEM 🪩", color = Color3.fromRGB(255, 90, 220), duration = 15, rays = 48, confetti = 140, sparkles = 900,
+		rainbow = true, dark = true, shake = 1, rings = true, intro = "party", letters = true, waves = 6, big = true, beat = true,
+		flashing = true, subtitle = "THE MOST OVERPOWERED TREASURE IN THE GAME. LET'S PARTY!" },
 }
+
+-- FLASHING LIGHTS WARNING ------------------------------------------------------------
+-- Asked once per play session; the answer is remembered until you leave.
+local flashChoice = nil -- "flashing" or "calm"
+
+local function askAboutFlashing(gui)
+	if flashChoice then
+		return flashChoice
+	end
+	local screen = Instance.new("Frame")
+	screen.Size = UDim2.fromScale(1, 1)
+	screen.BackgroundColor3 = Color3.new(0, 0, 0)
+	screen.ZIndex = 30
+	screen.Parent = gui
+	local function text(content, y, height, size, color)
+		local t = Instance.new("TextLabel")
+		t.AnchorPoint = Vector2.new(0.5, 0)
+		t.Position = UDim2.new(0.5, 0, 0.5, y)
+		t.Size = UDim2.fromOffset(640, height)
+		t.BackgroundTransparency = 1
+		t.Font = Enum.Font.GothamBold
+		t.TextSize = size
+		t.TextWrapped = true
+		t.TextColor3 = color
+		t.Text = content
+		t.ZIndex = 31
+		t.Parent = screen
+	end
+	text("⚠️ FLASHING LIGHTS WARNING ⚠️", -170, 44, 32, Color3.fromRGB(255, 220, 60))
+	text("This celebration has flashing lights and fast colour changes.\n\nIf flashing lights can affect you or make you feel unwell "
+		.. "(for example if you have photosensitive epilepsy), please pick the calm version.", -110, 120, 18, Color3.new(1, 1, 1))
+	local chosen = nil
+	local function choice(label, x, color, value)
+		local b = Instance.new("TextButton")
+		b.AnchorPoint = Vector2.new(0.5, 0)
+		b.Position = UDim2.new(0.5, x, 0.5, 40)
+		b.Size = UDim2.fromOffset(280, 56)
+		b.BackgroundColor3 = color
+		b.Font = Enum.Font.FredokaOne
+		b.TextSize = 22
+		b.TextColor3 = Color3.new(1, 1, 1)
+		b.Text = label
+		b.ZIndex = 31
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 12)
+		corner.Parent = b
+		b.Parent = screen
+		b.Activated:Connect(function()
+			chosen = value
+		end)
+	end
+	choice("😌 Calm version (no flashing)", -150, Color3.fromRGB(60, 140, 90), "calm")
+	choice("🎉 Show the flashing lights", 150, Color3.fromRGB(200, 60, 160), "flashing")
+	text("If you don't choose, the calm version plays in 15 seconds.", 112, 24, 14, Color3.fromRGB(170, 170, 190))
+	local start = os.clock()
+	while not chosen and os.clock() - start < 15 do
+		task.wait(0.05)
+	end
+	screen:Destroy()
+	flashChoice = chosen or "calm"
+	return flashChoice
+end
 
 local GLITCH_CHARS = { "!", "@", "#", "$", "%", "&", "?", "▓", "▒", "░", "█", "*" }
 local function glitchText(length)
@@ -271,6 +346,161 @@ local function run(ore, worldPosition, sizeId, mutationId)
 	-- TIKI TIKI FUNK ONLY: "what's that sound?", shaking, then flying through space
 	local warping = false
 
+	-- Safety first: ask before anything flashes
+	local flashy = false
+	if tier.flashing then
+		flashy = askAboutFlashing(gui) == "flashing"
+	end
+
+	-- PARTY GEM ONLY: the concert
+	local partyConnection = nil
+	if tier.intro == "party" then
+		local WHITE = Color3.new(1, 1, 1)
+		backdrop.BackgroundTransparency = 0
+		backdrop.BackgroundColor3 = Color3.new(0, 0, 0)
+
+		-- The crowd: a row of heads and shoulders at the bottom of the screen
+		local crowd = {}
+		for i = 1, 26 do
+			local person = Instance.new("Frame")
+			person.AnchorPoint = Vector2.new(0.5, 1)
+			person.Size = UDim2.fromOffset(56, 70)
+			person.Position = UDim2.new((i - 0.5) / 26, 0, 1, 20)
+			person.BackgroundColor3 = Color3.fromRGB(12, 10, 20)
+			person.BorderSizePixel = 0
+			person.ZIndex = 8
+			local corner = Instance.new("UICorner")
+			corner.CornerRadius = UDim.new(0.45, 0)
+			corner.Parent = person
+			local head = Instance.new("Frame")
+			head.AnchorPoint = Vector2.new(0.5, 1)
+			head.Position = UDim2.new(0.5, 0, 0, 6)
+			head.Size = UDim2.fromOffset(34, 34)
+			head.BackgroundColor3 = person.BackgroundColor3
+			head.BorderSizePixel = 0
+			head.ZIndex = 8
+			local headCorner = Instance.new("UICorner")
+			headCorner.CornerRadius = UDim.new(0.5, 0)
+			headCorner.Parent = head
+			head.Parent = person
+			person.Parent = gui
+			table.insert(crowd, person)
+		end
+
+		local shout, shoutScale = label(gui, {
+			Text = "🎤 IS EVERYBODY READY?!", TextColor3 = Color3.fromRGB(255, 220, 255), ZIndex = 9,
+			Position = UDim2.fromScale(0.5, 0.4), Size = UDim2.fromOffset(760, 80),
+		})
+		tween(shoutScale, 0.5, { Scale = 1 }, Enum.EasingStyle.Back)
+		task.wait(1.6)
+		for _, number in ipairs({ "3", "2", "1" }) do
+			shout.Text = number
+			shoutScale.Scale = 1.6
+			tween(shoutScale, 0.5, { Scale = 1 }, Enum.EasingStyle.Back)
+			shake = 0.8
+			task.wait(0.65)
+		end
+		shout.Text = "🪩 LET'S PARTY!!! 🪩"
+		shoutScale.Scale = 1.8
+		tween(shoutScale, 0.5, { Scale = 1.1 }, Enum.EasingStyle.Back)
+		shake = 2.5
+
+		-- THE DROP: spotlights, lasers and disco sparkles
+		local spotlights = {}
+		for i = 1, 6 do
+			local beam = Instance.new("Frame")
+			beam.AnchorPoint = Vector2.new(0.5, 0)
+			beam.Position = UDim2.new((i - 0.5) / 6, 0, 0, -20)
+			beam.Size = UDim2.fromOffset(130, 1400)
+			beam.BackgroundColor3 = Color3.fromHSV(i / 6, 0.6, 1)
+			beam.BorderSizePixel = 0
+			beam.ZIndex = 2
+			local fade = Instance.new("UIGradient")
+			fade.Rotation = 90
+			fade.Transparency = NumberSequence.new(0.35, 1)
+			fade.Parent = beam
+			beam.Parent = gui
+			table.insert(spotlights, beam)
+		end
+		local lasers = {}
+		for i = 1, 8 do
+			local laser = Instance.new("Frame")
+			laser.AnchorPoint = Vector2.new(0.5, 1)
+			laser.Position = UDim2.new(0.5, 0, 1, 0)
+			laser.Size = UDim2.fromOffset(4, 1600)
+			laser.BackgroundColor3 = Color3.fromHSV(i / 8, 1, 1)
+			laser.BorderSizePixel = 0
+			laser.ZIndex = 3
+			laser.Parent = gui
+			table.insert(lasers, laser)
+		end
+		local specks = {}
+		for i = 1, 40 do
+			local speck = Instance.new("Frame")
+			speck.AnchorPoint = Vector2.new(0.5, 0.5)
+			speck.Size = UDim2.fromOffset(8, 8)
+			speck.BackgroundColor3 = WHITE
+			speck.BorderSizePixel = 0
+			speck.ZIndex = 4
+			local corner = Instance.new("UICorner")
+			corner.CornerRadius = UDim.new(0.5, 0)
+			corner.Parent = speck
+			speck.Parent = gui
+			table.insert(specks, { frame = speck, radius = math.random(120, 520), angle = math.random() * math.pi * 2, speed = 0.4 + math.random() * 0.4 })
+		end
+
+		local partyStart = os.clock()
+		partyConnection = RunService.RenderStepped:Connect(function()
+			local t = os.clock() - partyStart
+			for i, beam in ipairs(spotlights) do
+				beam.Rotation = math.sin(t * 1.3 + i) * 35
+				beam.BackgroundColor3 = Color3.fromHSV((i / 6 + t * 0.1) % 1, 0.6, 1)
+			end
+			for i, laser in ipairs(lasers) do
+				laser.Rotation = math.sin(t * 0.9 + i * 0.8) * 60
+			end
+			for _, s in ipairs(specks) do
+				s.angle += s.speed * 0.016
+				s.frame.Position = UDim2.new(0.5, math.cos(s.angle) * s.radius, 0.45, math.sin(s.angle) * s.radius * 0.6)
+			end
+			for i, person in ipairs(crowd) do
+				-- everyone bounces to the beat (2 bounces a second)
+				person.Position = UDim2.new((i - 0.5) / #crowd, 0, 1, 20 - math.abs(math.sin(t * math.pi * 2 + i * 0.4)) * 16)
+			end
+			if flashy then
+				-- party strobe: 2.5 flashes a second (under the 3-per-second safety limit)
+				local on = (t * 2.5) % 1 < 0.5
+				backdrop.BackgroundColor3 = if on then Color3.fromHSV((math.floor(t * 2.5) * 0.17) % 1, 0.8, 0.55) else Color3.new(0, 0, 0)
+			else
+				-- calm: the colour drifts slowly, no flashing
+				backdrop.BackgroundColor3 = Color3.fromHSV((t * 0.05) % 1, 0.7, 0.18)
+			end
+		end)
+
+		-- Confetti cannons from both corners
+		for k = 1, 40 do
+			local piece = Instance.new("Frame")
+			local fromLeft = k % 2 == 0
+			piece.AnchorPoint = Vector2.new(0.5, 0.5)
+			piece.Position = UDim2.new(if fromLeft then 0 else 1, 0, 1, 0)
+			piece.Size = UDim2.fromOffset(12, 7)
+			piece.BackgroundColor3 = Color3.fromHSV(math.random(), 0.8, 1)
+			piece.BorderSizePixel = 0
+			piece.ZIndex = 9
+			piece.Parent = gui
+			tween(piece, 1.4 + math.random() * 0.6, {
+				Position = UDim2.new(if fromLeft then math.random(10, 60) / 100 else math.random(40, 90) / 100, 0, math.random(5, 50) / 100, 0),
+				Rotation = math.random(-720, 720),
+				BackgroundTransparency = 1,
+			}, Enum.EasingStyle.Quint)
+			Debris:AddItem(piece, 2.2)
+		end
+		task.wait(2.2)
+		tween(shout, 0.4, { TextTransparency = 1 })
+		Debris:AddItem(shout, 0.5)
+		backdrop.BackgroundTransparency = 0.05
+	end
+
 	-- CROWN T-REX ONLY: the movie
 	if tier.intro == "trex" then
 		local WHITE = Color3.new(1, 1, 1)
@@ -383,9 +613,16 @@ local function run(ore, worldPosition, sizeId, mutationId)
 			{ Color3.fromRGB(200, 20, 10), Color3.fromRGB(255, 200, 0), Color3.fromRGB(255, 120, 0),
 				Color3.fromRGB(230, 30, 0), Color3.fromRGB(255, 220, 40), Color3.fromRGB(255, 90, 0) },
 		}
+		if not flashy then
+			table.remove(palettes, 1) -- calm version: no black-and-white flashing
+		end
 		for _, palette in ipairs(palettes) do
 			for _, colour in ipairs(palette) do
-				backdrop.BackgroundColor3 = colour
+				if flashy then
+					backdrop.BackgroundColor3 = colour
+				else
+					tween(backdrop, 0.5, { BackgroundColor3 = colour:Lerp(Color3.new(0, 0, 0), 0.5) }) -- gentle fade
+				end
 				for _ = 1, 3 do
 					local s = Instance.new("Frame")
 					local w = math.random(40, 170)
@@ -408,7 +645,7 @@ local function run(ore, worldPosition, sizeId, mutationId)
 					Debris:AddItem(s, 3)
 				end
 				shake = math.min(shake + 0.07, 1.4)
-				task.wait(0.22)
+				task.wait(if flashy then 0.34 else 0.55) -- at most 3 changes a second
 			end
 		end
 		cap.Text = ""
@@ -969,6 +1206,9 @@ local function run(ore, worldPosition, sizeId, mutationId)
 	task.wait(0.4)
 
 	warping = false
+	if partyConnection then
+		partyConnection:Disconnect()
+	end
 	connection:Disconnect()
 	RunService:UnbindFromRenderStep(shakeName)
 	gui:Destroy()
