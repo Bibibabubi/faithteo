@@ -349,7 +349,7 @@ end
 --   the coin packs are Developer Products (can be bought again and again).
 -- An ID of 0 means "not set up yet": the shop says "coming soon" for it.
 Config.ROBUX_PICKAXE = {
-	name = "Supreme Starlight Pickaxe", robux = 800, passId = 0,
+	name = "Supreme Starlight Pickaxe", robux = 800, passId = 2108363866,
 	power = 1500, cooldown = 0.055,
 	headColor = Color3.fromRGB(110, 220, 255), headMaterial = Enum.Material.Neon,
 	tipColor = Color3.fromRGB(255, 255, 255),
@@ -357,10 +357,10 @@ Config.ROBUX_PICKAXE = {
 	gripColor = Color3.fromRGB(255, 210, 70), gemColor = Color3.fromRGB(255, 110, 255), sparkles = true,
 }
 Config.CoinPacks = {
-	{ name = "🪙 Coin Pouch", coins = 25000, robux = 25, productId = 0 },
-	{ name = "💰 Coin Sack", coins = 150000, robux = 99, productId = 0 },
-	{ name = "💎 Coin Chest", coins = 750000, robux = 299, productId = 0 },
-	{ name = "👑 Coin Vault", coins = 3000000, robux = 799, productId = 0 },
+	{ name = "🪙 Coin Pouch", coins = 25000, robux = 25, productId = 3739028813 },
+	{ name = "💰 Coin Sack", coins = 150000, robux = 99, productId = 3739028880 },
+	{ name = "💎 Coin Chest", coins = 750000, robux = 299, productId = 3739028896 },
+	{ name = "👑 Coin Vault", coins = 3000000, robux = 799, productId = 3739028913 },
 }
 
 -- The pickaxe someone is using: the Robux pickaxe if they own it, otherwise
