@@ -46,6 +46,7 @@ local ViewInventory = newRemote("RemoteFunction", "ViewInventory") -- client: "s
 local SetTradesOn = newRemote("RemoteEvent", "SetTradesOn") -- client: "turn my trade requests on/off"
 local SendFeedback = newRemote("RemoteFunction", "SendFeedback") -- client: "here's my feedback"
 local EventState = newRemote("RemoteEvent", "EventState") -- server: "these events are running"
+local EventFx = newRemote("RemoteEvent", "EventFx") -- server: "show coin rain / fireworks"
 local tradeRemotes = {}
 for _, name in ipairs({ "TradeRequest", "TradeInvite", "TradeRespond", "TradeUpdate", "TradeSetOffer", "TradeAccept", "TradeCancel" }) do
 	tradeRemotes[name] = newRemote("RemoteEvent", name)
@@ -78,10 +79,27 @@ end
 
 -- OWNER EVENTS: Mutation Event and Luck boost ---------------------------------
 -- Times use the server clock everyone shares, so the countdowns match.
-local events = { mutationEndsAt = 0, luckEndsAt = 0, luck = 1 }
+local events = { mutationEndsAt = 0, luckEndsAt = 0, luck = 1, boosts = {} }
 
 local function now()
 	return workspace:GetServerTimeNow()
+end
+
+-- More admin abuse: timed boosts for everyone in the server
+local BOOSTS = {
+	{ id = "golden", name = "💰 GOLDEN HOUR", start = "Selling pays 3x!", color = Color3.fromRGB(255, 210, 60) },
+	{ id = "speed", name = "⚡ SPEED RUSH", start = "Everyone is super fast!", color = Color3.fromRGB(90, 220, 255) },
+	{ id = "onehit", name = "💥 ONE-HIT MINING", start = "Every block breaks in one swing!", color = Color3.fromRGB(255, 120, 60) },
+	{ id = "bottomless", name = "🎒 BOTTOMLESS BACKPACK", start = "No backpack limit!", color = Color3.fromRGB(170, 130, 255) },
+	{ id = "lowgravity", name = "🌙 LOW GRAVITY", start = "Moon jumps for everyone!", color = Color3.fromRGB(200, 220, 255) },
+}
+local BoostById = {}
+for _, boost in ipairs(BOOSTS) do
+	BoostById[boost.id] = boost
+end
+
+local function boostOn(id)
+	return now() < (events.boosts[id] or 0)
 end
 
 local function mutationEventOn()
@@ -93,7 +111,13 @@ local function sendEvents(player)
 		mutationEndsAt = if mutationEventOn() then events.mutationEndsAt else nil,
 		luckEndsAt = if events.luck > 1 then events.luckEndsAt else nil,
 		luck = events.luck,
+		boosts = {},
 	}
+	for _, boost in ipairs(BOOSTS) do
+		if boostOn(boost.id) then
+			table.insert(state.boosts, { name = boost.name, endsAt = events.boosts[boost.id] })
+		end
+	end
 	if player then
 		EventState:FireClient(player, state)
 	else
@@ -536,7 +560,7 @@ MineBlock.OnServerEvent:Connect(function(player, part)
 	end
 	lastSwing[player] = now
 
-	if countItems(data.inventory) >= capacityOf(data) then
+	if not boostOn("bottomless") and countItems(data.inventory) >= capacityOf(data) then
 		if not lastFullWarning[player] or now - lastFullWarning[player] > 3 then
 			lastFullWarning[player] = now
 			Notify:FireClient(player, "🎒 Backpack full! Go back up and sell.", Color3.fromRGB(255, 170, 60))
@@ -548,7 +572,7 @@ MineBlock.OnServerEvent:Connect(function(player, part)
 	local blockColor = part.Color
 	local depth = part:GetAttribute("GridY")
 	local forcedSize, forcedMutation = part:GetAttribute("ForceSize"), part:GetAttribute("ForceMutation")
-	local broken, ore = MineGenerator.Damage(part, pickaxe.power)
+	local broken, ore = MineGenerator.Damage(part, if boostOn("onehit") then 1e9 else pickaxe.power)
 	if not broken then
 		return
 	end
@@ -634,6 +658,9 @@ local function sellAll(player)
 		end
 	end
 	total *= multiplierOf(data)
+	if boostOn("golden") then
+		total *= 3 -- Golden Hour!
+	end
 
 	if total == 0 then
 		if keepId then
@@ -972,10 +999,205 @@ function ownerActions.luckEvent(player, _, multiplier, minutes)
 	return true, ("Luck x%d started!"):format(events.luck)
 end
 
+-- Timed boosts: Golden Hour, Speed Rush, One-Hit Mining, Bottomless Backpack, Low Gravity
+local function startBoost(player, id, minutes)
+	local boost = BoostById[id]
+	if not boost then
+		return false, "Unknown event."
+	end
+	events.boosts[id] = now() + minutes * 60
+	sendEvents()
+	Notify:FireAllClients(("%s for %s minutes! %s"):format(boost.name, tostring(minutes), boost.start), boost.color)
+	announceInChat(("%s started %s for %s minutes!"):format(player.Name, boost.name, tostring(minutes)), boost.color)
+	return true, boost.name .. " started!"
+end
+
+function ownerActions.boost(player, _, id, minutes)
+	return startBoost(player, id, eventMinutes(minutes))
+end
+
+-- 🌠 METEOR SHOWER: flaming meteors crash around spawn and turn into rare gem blocks
+local TweenService = game:GetService("TweenService")
+local METEOR_RARITIES = { { "Legendary", 40 }, { "Mythic", 30 }, { "Secret", 15 }, { "???", 10 }, { "Qurora", 5 } }
+
+local function randomMeteorOre()
+	local total = 0
+	for _, entry in ipairs(METEOR_RARITIES) do
+		total += entry[2]
+	end
+	local roll = math.random() * total
+	local rarity = METEOR_RARITIES[1][1]
+	for _, entry in ipairs(METEOR_RARITIES) do
+		roll -= entry[2]
+		if roll <= 0 then
+			rarity = entry[1]
+			break
+		end
+	end
+	local choices = {}
+	for _, ore in ipairs(Config.Ores) do
+		if ore.rarity == rarity and ore.style then
+			table.insert(choices, ore)
+		end
+	end
+	return choices[math.random(#choices)]
+end
+
+local function groundBelow(x, z)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local ignore = {}
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p.Character then
+			table.insert(ignore, p.Character)
+		end
+	end
+	params.FilterDescendantsInstances = ignore
+	return workspace:Raycast(Vector3.new(x, 300, z), Vector3.new(0, -500, 0), params)
+end
+
+local function dropMeteor(centre, groundY)
+	local ore = randomMeteorOre()
+	if not ore then
+		return
+	end
+	-- Find a flat, open spot on the ground (not on a roof, not down the mine)
+	local spot = nil
+	for _ = 1, 8 do
+		local angle = math.random() * math.pi * 2
+		local distance = math.random(18, 45)
+		local hit = groundBelow(centre.X + math.cos(angle) * distance, centre.Z + math.sin(angle) * distance)
+		if hit and hit.Normal.Y > 0.9 and math.abs(hit.Position.Y - groundY) < 3 then
+			spot = hit.Position
+			break
+		end
+	end
+	if not spot then
+		return
+	end
+	local rock = Instance.new("Part")
+	rock.Name = "Meteor"
+	rock.Shape = Enum.PartType.Ball
+	rock.Size = Vector3.new(5, 5, 5)
+	rock.Material = Enum.Material.Neon
+	rock.Color = Color3.fromRGB(255, 120, 30)
+	rock.Anchored = true
+	rock.CanCollide = false
+	rock.CanQuery = false
+	rock.CanTouch = false
+	rock.Position = spot + Vector3.new(70, 200, 30)
+	local fire = Instance.new("Fire")
+	fire.Size = 12
+	fire.Heat = 20
+	fire.Parent = rock
+	local glow = Instance.new("PointLight")
+	glow.Color = Color3.fromRGB(255, 150, 60)
+	glow.Range = 30
+	glow.Brightness = 2
+	glow.Parent = rock
+	rock.Parent = workspace
+	local fall = TweenService:Create(rock, TweenInfo.new(1.8, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = spot + Vector3.new(0, 2, 0) })
+	fall.Completed:Connect(function()
+		rock:Destroy()
+		local boom = Instance.new("Explosion") -- just for looks: it can't hurt anyone or knock things over
+		boom.BlastPressure = 0
+		boom.BlastRadius = 10
+		boom.DestroyJointRadiusPercent = 0
+		boom.Position = spot
+		boom.Parent = workspace
+		MineGenerator.PlaceBlock(ore.id, spot + Vector3.new(0, Config.BLOCK_SIZE / 2, 0))
+	end)
+	fall:Play()
+end
+
+function ownerActions.meteorShower(player)
+	local centre = MineGenerator.GetSurfacePosition()
+	local groundHit = groundBelow(centre.X, centre.Z)
+	local groundY = if groundHit then groundHit.Position.Y else centre.Y - 4
+	Notify:FireAllClients("🌠 METEOR SHOWER! Rare gems are falling around spawn!", Color3.fromRGB(255, 150, 60))
+	announceInChat(("🌠 %s called down a METEOR SHOWER!"):format(player.Name), Color3.fromRGB(255, 150, 60))
+	for i = 1, 10 do
+		task.delay(i * 0.7, dropMeteor, centre, groundY)
+	end
+	return true, "Meteors incoming!"
+end
+
+-- 💸 COIN RAIN: everyone gets paid (10% of what they have, at least 10,000)
+function ownerActions.coinRain(player)
+	for _, other in ipairs(Players:GetPlayers()) do
+		local data = PlayerData.Get(other)
+		if data then
+			local amount = math.max(10000, math.floor(data.coins * 0.1))
+			data.coins += amount
+			data.totalEarned += amount
+			EventFx:FireClient(other, "coinrain", amount)
+			pushState(other)
+		end
+	end
+	announceInChat(("💸 %s made it RAIN COINS on everyone!"):format(player.Name), Color3.fromRGB(255, 220, 80))
+	return true, "Coin rain sent!"
+end
+
+-- 🎆 FIREWORKS over spawn
+function ownerActions.fireworks(player)
+	EventFx:FireAllClients("fireworks")
+	announceInChat(("🎆 %s started a FIREWORKS SHOW at spawn!"):format(player.Name), Color3.fromRGB(255, 140, 220))
+	return true, "Fireworks!"
+end
+
+-- 😈 MEGA ADMIN ABUSE: every event at once
+function ownerActions.megaAbuse(player, _, minutes)
+	minutes = eventMinutes(minutes)
+	for _, boost in ipairs(BOOSTS) do
+		events.boosts[boost.id] = now() + minutes * 60
+	end
+	events.mutationEndsAt = now() + minutes * 60
+	events.luck = 25
+	events.luckEndsAt = now() + minutes * 60
+	MineGenerator.SetLuck(events.luck)
+	sendEvents()
+	Notify:FireAllClients(("😈 MEGA ADMIN ABUSE for %s minutes! EVERYTHING IS ON!"):format(tostring(minutes)), Color3.fromRGB(255, 60, 120))
+	announceInChat(("😈 %s unleashed MEGA ADMIN ABUSE: every event at once for %s minutes!"):format(player.Name, tostring(minutes)), Color3.fromRGB(255, 60, 120))
+	ownerActions.meteorShower(player)
+	ownerActions.fireworks(player)
+	return true, "MEGA ADMIN ABUSE unleashed! 😈"
+end
+
+-- Keeps Speed Rush and Low Gravity applied (and switches them off), and ends boosts on time
+task.spawn(function()
+	local starter = game:GetService("StarterPlayer")
+	while true do
+		task.wait(0.5)
+		local fast = boostOn("speed")
+		local wantSpeed = if fast then starter.CharacterWalkSpeed * 2 else starter.CharacterWalkSpeed
+		for _, p in ipairs(Players:GetPlayers()) do
+			local humanoid = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+			-- a speed of 0 means a cutscene has frozen the player; leave that alone
+			if humanoid and humanoid.WalkSpeed > 0 and humanoid.WalkSpeed ~= wantSpeed then
+				humanoid.WalkSpeed = wantSpeed
+				humanoid.JumpPower = if fast then starter.CharacterJumpPower * 1.6 else starter.CharacterJumpPower
+				humanoid.JumpHeight = if fast then starter.CharacterJumpHeight * 2.5 else starter.CharacterJumpHeight
+			end
+		end
+		local wantGravity = if boostOn("lowgravity") then 60 else 196.2
+		if workspace.Gravity ~= wantGravity then
+			workspace.Gravity = wantGravity
+		end
+		for id, endsAt in pairs(events.boosts) do
+			if endsAt > 0 and now() >= endsAt then
+				events.boosts[id] = 0
+				sendEvents()
+				Notify:FireAllClients(BoostById[id].name .. " is over.")
+			end
+		end
+	end
+end)
+
 function ownerActions.stopEvents()
 	events.mutationEndsAt = 0
 	events.luckEndsAt = 0
 	events.luck = 1
+	events.boosts = {}
 	MineGenerator.SetLuck(1)
 	sendEvents()
 	Notify:FireAllClients("The events are over.")

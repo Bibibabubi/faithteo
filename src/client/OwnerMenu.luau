@@ -7,7 +7,10 @@
 --   PLAYERS:  type (or tap) a player's name, then GIFT them ores or coins,
 --             KICK them, BAN them, or UNBAN someone
 --   EVENTS:   admin abuse for everyone: a Mutation Event (ores mutate way more
---             often) and Luck boosts (rare gems way more common), for a few minutes
+--             often) and Luck boosts (rare gems way more common), for a few minutes;
+--             Golden Hour, Speed Rush, One-Hit Mining, Bottomless Backpack and
+--             Low Gravity; instant Meteor Shower, Coin Rain and Fireworks;
+--             and MEGA ADMIN ABUSE (everything at once)
 --   FEEDBACK: read what players sent with the 💬 Feedback button
 --
 -- Everyone else never sees this button. Even if they did, the server
@@ -274,14 +277,40 @@ function OwnerMenu.Init(gui, ui)
 			run("luckEvent", level[2], minutesBox.Text)
 		end)
 	end
+	-- More admin abuse: 3 per row
+	local abuses = {
+		{ "💰 Golden Hour", Color3.fromRGB(215, 170, 30), "boost", "golden" },
+		{ "⚡ Speed Rush", Color3.fromRGB(40, 160, 220), "boost", "speed" },
+		{ "💥 One-Hit Mining", Color3.fromRGB(230, 100, 40), "boost", "onehit" },
+		{ "🎒 Bottomless Bag", Color3.fromRGB(130, 90, 220), "boost", "bottomless" },
+		{ "🌙 Low Gravity", Color3.fromRGB(90, 110, 190), "boost", "lowgravity" },
+		{ "🌠 Meteor Shower", Color3.fromRGB(200, 80, 30), "meteorShower" },
+		{ "💸 Coin Rain", Color3.fromRGB(70, 170, 80), "coinRain" },
+		{ "🎆 Fireworks", Color3.fromRGB(200, 70, 160), "fireworks" },
+		{ "😈 MEGA ABUSE", Color3.fromRGB(170, 20, 60), "megaAbuse" },
+	}
+	for i, abuse in ipairs(abuses) do
+		local b = button(eventPage, abuse[1], abuse[2], {
+			Position = UDim2.fromOffset(((i - 1) % 3) * 126, 152 + math.floor((i - 1) / 3) * 50), Size = UDim2.fromOffset(120, 44),
+		})
+		b.Activated:Connect(function()
+			if abuse[3] == "boost" then
+				run("boost", abuse[4], minutesBox.Text)
+			elseif abuse[3] == "megaAbuse" then
+				run("megaAbuse", minutesBox.Text)
+			else
+				run(abuse[3])
+			end
+		end)
+	end
 	local stopEvents = button(eventPage, "🛑 Stop all events", Color3.fromRGB(210, 70, 70),
-		{ Position = UDim2.fromOffset(0, 152), Size = UDim2.new(1, 0, 0, 40) })
+		{ Position = UDim2.fromOffset(0, 304), Size = UDim2.new(1, 0, 0, 36) })
 	stopEvents.Activated:Connect(function()
 		run("stopEvents")
 	end)
 	label(eventPage, {
-		Text = "Events are for EVERYONE in the server.\n🧬 Mutation Event: ores mutate 15x more often, and the super-rare Admin mutation (x50 coins) can appear.\n🍀 Luck: rare gems show up that many times more often in newly uncovered blocks.",
-		Position = UDim2.fromOffset(0, 204), Size = UDim2.new(1, 0, 0, 120), TextScaled = false, TextSize = 14, TextWrapped = true,
+		Text = "Everything here is for EVERYONE in the server. Timed events last the minutes above. 🧬 ores mutate 15x more • 🍀 rare gems more common • 🌠 💸 🎆 happen straight away • 😈 turns it ALL on.",
+		Position = UDim2.fromOffset(0, 346), Size = UDim2.new(1, 0, 0, 46), TextScaled = false, TextSize = 12, TextWrapped = true,
 		TextYAlignment = Enum.TextYAlignment.Top, Font = Enum.Font.GothamMedium, TextColor3 = Color3.fromRGB(170, 170, 190),
 	})
 

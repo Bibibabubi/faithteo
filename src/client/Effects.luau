@@ -7,12 +7,14 @@
 --     (embers in the magma, snow in the frost, stars in the cosmic zone...)
 --     and a banner announces the zone when you enter it
 --   • sparks when your pickaxe hits a block, and a puff of dust when it breaks
+--   • admin abuse effects: coins raining down your screen, and fireworks
 
 local Debris = game:GetService("Debris")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 
@@ -220,11 +222,135 @@ local function startZones(showBanner)
 	end)
 end
 
+-- ADMIN ABUSE EFFECTS ---------------------------------------------------------------------
+local function withCommas(n)
+	local text = tostring(math.floor(n))
+	while true do
+		local replaced, count = text:gsub("^(-?%d+)(%d%d%d)", "%1,%2")
+		text = replaced
+		if count == 0 then
+			return text
+		end
+	end
+end
+
+-- 💸 Coins pour down the screen
+local function coinRain(amount)
+	local screen = Instance.new("ScreenGui")
+	screen.Name = "CoinRain"
+	screen.IgnoreGuiInset = true
+	screen.ResetOnSpawn = false
+	screen.DisplayOrder = 5
+	screen.Parent = player:WaitForChild("PlayerGui")
+	local title = Instance.new("TextLabel")
+	title.AnchorPoint = Vector2.new(0.5, 0.5)
+	title.Position = UDim2.fromScale(0.5, 0.3)
+	title.Size = UDim2.fromOffset(620, 70)
+	title.BackgroundTransparency = 1
+	title.Font = Enum.Font.FredokaOne
+	title.TextScaled = true
+	title.TextColor3 = Color3.fromRGB(255, 220, 80)
+	title.TextStrokeTransparency = 0
+	title.Text = "💸 COIN RAIN! +" .. withCommas(amount)
+	title.ZIndex = 2
+	title.Parent = screen
+	local pop = Instance.new("UIScale")
+	pop.Scale = 0.3
+	pop.Parent = title
+	TweenService:Create(pop, TweenInfo.new(0.5, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	for _ = 1, 70 do
+		task.delay(math.random() * 3, function()
+			local coin = Instance.new("TextLabel")
+			coin.AnchorPoint = Vector2.new(0.5, 0.5)
+			coin.Position = UDim2.fromScale(math.random(), -0.08)
+			coin.Size = UDim2.fromOffset(44, 44)
+			coin.BackgroundTransparency = 1
+			coin.TextScaled = true
+			coin.Text = if math.random() < 0.7 then "🪙" else "💰"
+			coin.Rotation = math.random(-40, 40)
+			coin.Parent = screen
+			TweenService:Create(coin, TweenInfo.new(1.4 + math.random() * 1.2, Enum.EasingStyle.Linear), {
+				Position = UDim2.fromScale(coin.Position.X.Scale + (math.random() - 0.5) * 0.1, 1.08),
+				Rotation = coin.Rotation + math.random(-180, 180),
+			}):Play()
+		end)
+	end
+	task.delay(4, function()
+		TweenService:Create(title, TweenInfo.new(0.6), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+	end)
+	Debris:AddItem(screen, 7)
+end
+
+-- 🎆 Fireworks in the sky over spawn: about one burst a second for 20 seconds.
+-- They burst up in the sky (no screen flashes).
+local function firework(origin)
+	local colour = Color3.fromHSV(math.random(), 0.8, 1)
+	local rocket = Instance.new("Part")
+	rocket.Anchored = true
+	rocket.CanCollide = false
+	rocket.CanQuery = false
+	rocket.CanTouch = false
+	rocket.Material = Enum.Material.Neon
+	rocket.Color = colour
+	rocket.Size = Vector3.new(0.6, 1.6, 0.6)
+	rocket.Position = origin
+	local smoke = Instance.new("ParticleEmitter")
+	smoke.Color = ColorSequence.new(Color3.fromRGB(255, 220, 160))
+	smoke.LightEmission = 1
+	smoke.Size = NumberSequence.new(0.4, 0)
+	smoke.Lifetime = NumberRange.new(0.3, 0.6)
+	smoke.Rate = 60
+	smoke.Speed = NumberRange.new(1, 3)
+	smoke.EmissionDirection = Enum.NormalId.Bottom
+	smoke.Parent = rocket
+	rocket.Parent = workspace
+	local top = origin + Vector3.new(math.random(-12, 12), math.random(50, 80), math.random(-12, 12))
+	local rise = TweenService:Create(rocket, TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = top })
+	rise.Completed:Connect(function()
+		rocket.Transparency = 1
+		smoke.Enabled = false
+		local burstEmitter = Instance.new("ParticleEmitter")
+		burstEmitter.Rate = 0
+		burstEmitter.Color = ColorSequence.new(Color3.new(1, 1, 1), colour)
+		burstEmitter.LightEmission = 1
+		burstEmitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.1), NumberSequenceKeypoint.new(1, 0) })
+		burstEmitter.Transparency = NumberSequence.new(0, 0.6)
+		burstEmitter.Lifetime = NumberRange.new(1.4, 2.2)
+		burstEmitter.Speed = NumberRange.new(22, 30)
+		burstEmitter.SpreadAngle = Vector2.new(180, 180)
+		burstEmitter.Drag = 2.5
+		burstEmitter.Acceleration = Vector3.new(0, -8, 0)
+		burstEmitter.Parent = rocket
+		burstEmitter:Emit(90)
+		Debris:AddItem(rocket, 3)
+	end)
+	rise:Play()
+end
+
+local function fireworksShow()
+	local spawnArea = Vector3.new(0, 2, Config.MINE_LENGTH * Config.BLOCK_SIZE / 2 + 26)
+	for i = 1, 22 do
+		task.delay(i * 0.9 + math.random() * 0.3, firework, spawnArea + Vector3.new(math.random(-25, 25), 0, math.random(-20, 20)))
+	end
+end
+
+local function listenForEventEffects()
+	local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("EventFx")
+	remote.OnClientEvent:Connect(function(kind, value)
+		if kind == "coinrain" then
+			coinRain(tonumber(value) or 0)
+		elseif kind == "fireworks" then
+			fireworksShow()
+		end
+	end)
+end
+
 -- ui = { showBanner(text, color) }
 function Effects.Init(ui)
 	startClouds()
 	startButterflies()
 	startZones(ui.showBanner)
+	task.spawn(listenForEventEffects)
 end
 
 return Effects

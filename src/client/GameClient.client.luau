@@ -829,8 +829,19 @@ task.spawn(function()
 		if events.luckEndsAt and events.luckEndsAt > now and (events.luck or 1) > 1 then
 			table.insert(parts, ("🍀 LUCK x%d "):format(events.luck) .. formatClock(events.luckEndsAt - now))
 		end
+		for _, boost in ipairs(events.boosts or {}) do
+			if boost.endsAt > now then
+				table.insert(parts, boost.name .. " " .. formatClock(boost.endsAt - now))
+			end
+		end
+		-- two events per line, so lots of admin abuse still fits
+		local lines = {}
+		for i = 1, #parts, 2 do
+			table.insert(lines, table.concat({ parts[i], parts[i + 1] }, "     "))
+		end
 		eventLabel.Visible = #parts > 0
-		eventLabel.Text = table.concat(parts, "     ")
+		eventLabel.Size = UDim2.fromOffset(560, 26 * math.max(1, #lines))
+		eventLabel.Text = table.concat(lines, "\n")
 		task.wait(0.5)
 	end
 end)
