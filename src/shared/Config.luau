@@ -329,6 +329,49 @@ Config.Backpacks = {
 	{ name = "Dino Den", capacity = 25000, price = 50000000 },
 }
 
+-- POTIONS (bought with coins; they only boost YOU, for 10 minutes) ------------
+-- Buying a potion you already have adds another 10 minutes.
+Config.POTION_MINUTES = 10
+Config.Potions = {
+	{ id = "speed", name = "⚡ Speed Potion", text = "Run twice as fast", price = 2500, color = Color3.fromRGB(70, 180, 255) },
+	{ id = "power", name = "💪 Power Potion", text = "Your pickaxe hits twice as hard", price = 10000, color = Color3.fromRGB(255, 120, 60) },
+	{ id = "coins", name = "💰 Coin Potion", text = "Sell for 2x coins", price = 15000, color = Color3.fromRGB(240, 190, 40) },
+	{ id = "mutation", name = "🧬 Mutation Potion", text = "Your ores mutate 5x more often", price = 40000, color = Color3.fromRGB(200, 80, 230) },
+}
+Config.PotionById = {}
+for _, potion in ipairs(Config.Potions) do
+	Config.PotionById[potion.id] = potion
+end
+
+-- THE ROBUX SHOP -------------------------------------------------------------
+-- Robux items need IDs from the Creator Hub (create.roblox.com):
+--   the pickaxe is a Game Pass (bought once, kept forever, even after rebirths),
+--   the coin packs are Developer Products (can be bought again and again).
+-- An ID of 0 means "not set up yet": the shop says "coming soon" for it.
+Config.ROBUX_PICKAXE = {
+	name = "Supreme Starlight Pickaxe", robux = 800, passId = 0,
+	power = 1500, cooldown = 0.055,
+	headColor = Color3.fromRGB(110, 220, 255), headMaterial = Enum.Material.Neon,
+	tipColor = Color3.fromRGB(255, 255, 255),
+	handleColor = Color3.fromRGB(25, 25, 70), handleMaterial = Enum.Material.Metal,
+	gripColor = Color3.fromRGB(255, 210, 70), gemColor = Color3.fromRGB(255, 110, 255), sparkles = true,
+}
+Config.CoinPacks = {
+	{ name = "🪙 Coin Pouch", coins = 25000, robux = 25, productId = 0 },
+	{ name = "💰 Coin Sack", coins = 150000, robux = 99, productId = 0 },
+	{ name = "💎 Coin Chest", coins = 750000, robux = 299, productId = 0 },
+	{ name = "👑 Coin Vault", coins = 3000000, robux = 799, productId = 0 },
+}
+
+-- The pickaxe someone is using: the Robux pickaxe if they own it, otherwise
+-- the best one they've bought with coins. Works for saved data and the client's state.
+function Config.PickaxeFor(t)
+	if t.robuxPickaxe then
+		return Config.ROBUX_PICKAXE
+	end
+	return Config.Pickaxes[t.pickaxe] or Config.Pickaxes[1]
+end
+
 -- REBIRTH ------------------------------------------------------------------
 -- Rebirthing resets your coins, pickaxe, backpack and bag, but every rebirth
 -- makes ALL your sales worth more: 1 rebirth = 1.5x, 2 = 2x, 3 = 2.5x...

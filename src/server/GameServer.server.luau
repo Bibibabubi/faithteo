@@ -8,6 +8,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local MarketplaceService = game:GetService("MarketplaceService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local GemShapes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GemShapes"))
@@ -102,6 +103,11 @@ local function boostOn(id)
 	return now() < (events.boosts[id] or 0)
 end
 
+-- Is this player's potion still working? (Potions are saved, so they use os.time.)
+local function potionOn(data, id)
+	return (data.potions[id] or 0) > os.time()
+end
+
 local function mutationEventOn()
 	return now() < events.mutationEndsAt
 end
@@ -149,7 +155,7 @@ local function rollSize(ore, forcedSize)
 	return Config.SizeById.Medium
 end
 
-local function rollMutation(forcedMutation)
+local function rollMutation(forcedMutation, potion)
 	if forcedMutation == "None" then
 		return nil
 	end
@@ -157,7 +163,7 @@ local function rollMutation(forcedMutation)
 		return Config.MutationById[forcedMutation]
 	end
 	local eventOn = mutationEventOn()
-	local boost = if eventOn then Config.MUTATION_EVENT_BOOST else 1
+	local boost = (if eventOn then Config.MUTATION_EVENT_BOOST else 1) * (if potion then 5 else 1)
 	for i = #Config.Mutations, 1, -1 do -- rarest first
 		local mutation = Config.Mutations[i]
 		local chance = mutation.chance * boost + (if eventOn then mutation.eventChance or 0 else 0)
@@ -189,6 +195,16 @@ local function pushState(player)
 	StateUpdate:FireClient(player, {
 		coins = data.coins,
 		pickaxe = data.pickaxe,
+		robuxPickaxe = data.robuxPickaxe,
+		potionsLeft = (function()
+			local left = {}
+			for id, endsAt in pairs(data.potions) do
+				if endsAt > os.time() then
+					left[id] = endsAt - os.time()
+				end
+			end
+			return left
+		end)(),
 		backpack = data.backpack,
 		rebirths = data.rebirths,
 		tradesOn = data.tradesOn,
@@ -384,7 +400,7 @@ end
 -- a grip wrap, a pommel, a collar, two curved arms with pointed tips,
 -- and (for fancy pickaxes) set gems and sparkles.
 local function makePickaxe(level)
-	local info = Config.Pickaxes[level]
+	local info = if level == "robux" then Config.ROBUX_PICKAXE else Config.Pickaxes[level]
 
 	local tool = Instance.new("Tool")
 	tool.Name = "Pickaxe"
@@ -483,6 +499,25 @@ local function makePickaxe(level)
 	return tool
 end
 
+-- 3D models of every pickaxe, so the shop can show them spinning
+do
+	local previews = Instance.new("Folder")
+	previews.Name = "PickaxeModels"
+	for level in ipairs(Config.Pickaxes) do
+		local model = makePickaxe(level)
+		model.Name = tostring(level)
+		model.Parent = previews
+	end
+	local robuxModel = makePickaxe("robux")
+	robuxModel.Name = "robux"
+	robuxModel.Parent = previews
+	previews.Parent = ReplicatedStorage
+end
+
+local function pickaxeLevel(data)
+	return if data.robuxPickaxe then "robux" else data.pickaxe
+end
+
 -- Gives the player their current pickaxe (replacing any old one).
 -- StarterGear means they automatically get it back every time they respawn.
 local function givePickaxe(player)
@@ -508,12 +543,12 @@ local function givePickaxe(player)
 
 	local starterGear = player:FindFirstChild("StarterGear")
 	if starterGear then
-		makePickaxe(data.pickaxe).Parent = starterGear
+		makePickaxe(pickaxeLevel(data)).Parent = starterGear
 	end
 
 	local backpack = player:FindFirstChildOfClass("Backpack")
 	if backpack and character then
-		local tool = makePickaxe(data.pickaxe)
+		local tool = makePickaxe(pickaxeLevel(data))
 		tool.Parent = backpack
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
 		if wasHolding and humanoid then
@@ -553,7 +588,7 @@ MineBlock.OnServerEvent:Connect(function(player, part)
 		return -- too far away
 	end
 
-	local pickaxe = Config.Pickaxes[data.pickaxe]
+	local pickaxe = Config.PickaxeFor(data)
 	local now = os.clock()
 	if lastSwing[player] and now - lastSwing[player] < pickaxe.cooldown * 0.8 then
 		return -- swinging faster than the pickaxe allows
@@ -572,7 +607,7 @@ MineBlock.OnServerEvent:Connect(function(player, part)
 	local blockColor = part.Color
 	local depth = part:GetAttribute("GridY")
 	local forcedSize, forcedMutation = part:GetAttribute("ForceSize"), part:GetAttribute("ForceMutation")
-	local broken, ore = MineGenerator.Damage(part, if boostOn("onehit") then 1e9 else pickaxe.power)
+	local broken, ore = MineGenerator.Damage(part, if boostOn("onehit") then 1e9 else pickaxe.power * (if potionOn(data, "power") then 2 else 1))
 	if not broken then
 		return
 	end
@@ -583,7 +618,7 @@ MineBlock.OnServerEvent:Connect(function(player, part)
 	local findInfo = nil
 	if ore.style then
 		size = rollSize(ore, forcedSize)
-		mutation = rollMutation(forcedMutation)
+		mutation = rollMutation(forcedMutation, potionOn(data, "mutation"))
 		local bonus = math.floor(ore.value * (size.multiplier * (if mutation then mutation.multiplier else 1) - 1) * multiplierOf(data))
 		if bonus > 0 then
 			data.coins += bonus
@@ -661,6 +696,9 @@ local function sellAll(player)
 	if boostOn("golden") then
 		total *= 3 -- Golden Hour!
 	end
+	if potionOn(data, "coins") then
+		total *= 2 -- Coin Potion
+	end
 
 	if total == 0 then
 		if keepId then
@@ -722,10 +760,25 @@ local function rebirth(player, data)
 end
 
 -- SHOP ------------------------------------------------------------------
-Buy.OnServerInvoke = function(player, kind)
+Buy.OnServerInvoke = function(player, kind, itemId)
 	local data = PlayerData.Get(player)
 	if not data then
 		return false, "Still loading..."
+	end
+
+	if kind == "potion" then
+		local potion = Config.PotionById[itemId]
+		if not potion then
+			return false, "Unknown potion."
+		end
+		if data.coins < potion.price then
+			return false, ("You need %d more coins."):format(potion.price - data.coins)
+		end
+		data.coins -= potion.price
+		-- a potion you already have gets another 10 minutes added on
+		data.potions[potion.id] = math.max(data.potions[potion.id] or 0, os.time()) + Config.POTION_MINUTES * 60
+		pushState(player)
+		return true, ("%s! %s for %d minutes."):format(potion.name, potion.text, math.floor((data.potions[potion.id] - os.time()) / 60 + 0.5))
 	end
 
 	local list, field
@@ -754,6 +807,59 @@ Buy.OnServerInvoke = function(player, kind)
 	end
 	pushState(player)
 	return true, ("🎉 You got the %s!"):format(nextItem.name)
+end
+
+-- ROBUX SHOP ----------------------------------------------------------------
+-- The Robux pickaxe is a Game Pass: once bought, it's yours forever.
+local function giveRobuxPickaxe(player)
+	local data = PlayerData.Get(player)
+	if not data or data.robuxPickaxe then
+		return
+	end
+	data.robuxPickaxe = true
+	givePickaxe(player)
+	pushState(player)
+	Notify:FireClient(player, ("💎 You got the %s! Power %d!"):format(Config.ROBUX_PICKAXE.name, Config.ROBUX_PICKAXE.power), Color3.fromRGB(110, 220, 255))
+	announceInChat(("💎 %s got the %s!"):format(player.Name, Config.ROBUX_PICKAXE.name), Color3.fromRGB(110, 220, 255))
+end
+
+MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, purchased)
+	if purchased and passId == Config.ROBUX_PICKAXE.passId and passId ~= 0 then
+		giveRobuxPickaxe(player)
+	end
+end)
+
+-- Coin packs are Developer Products. Roblox calls this after each purchase,
+-- and keeps calling until we say the coins were given.
+MarketplaceService.ProcessReceipt = function(receipt)
+	local player = Players:GetPlayerByUserId(receipt.PlayerId)
+	local data = player and PlayerData.Get(player)
+	if not data then
+		return Enum.ProductPurchaseDecision.NotProcessedYet -- they'll get it next time they join
+	end
+	if table.find(data.receipts, receipt.PurchaseId) then
+		return Enum.ProductPurchaseDecision.PurchaseGranted -- already given
+	end
+	local pack = nil
+	for _, candidate in ipairs(Config.CoinPacks) do
+		if candidate.productId ~= 0 and candidate.productId == receipt.ProductId then
+			pack = candidate
+		end
+	end
+	if not pack then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	data.coins += pack.coins
+	table.insert(data.receipts, receipt.PurchaseId)
+	while #data.receipts > 50 do
+		table.remove(data.receipts, 1)
+	end
+	if PlayerData.Save(player) == false then
+		return Enum.ProductPurchaseDecision.NotProcessedYet -- couldn't save: Roblox will ask again
+	end
+	pushState(player)
+	Notify:FireClient(player, ("%s: +%d coins! Thank you! 💖"):format(pack.name, pack.coins), Color3.fromRGB(255, 220, 80))
+	return Enum.ProductPurchaseDecision.PurchaseGranted
 end
 
 -- TITLES ------------------------------------------------------------------
@@ -849,7 +955,7 @@ ViewInventory.OnServerInvoke = function(_, targetName)
 		bestDepth = data.bestDepth,
 		title = data.title,
 		tradesOn = data.tradesOn,
-		pickaxe = Config.Pickaxes[data.pickaxe].name,
+		pickaxe = Config.PickaxeFor(data).name,
 	}
 end
 
@@ -1168,9 +1274,11 @@ task.spawn(function()
 	local starter = game:GetService("StarterPlayer")
 	while true do
 		task.wait(0.5)
-		local fast = boostOn("speed")
-		local wantSpeed = if fast then starter.CharacterWalkSpeed * 2 else starter.CharacterWalkSpeed
+		local eventFast = boostOn("speed")
 		for _, p in ipairs(Players:GetPlayers()) do
+			local pdata = PlayerData.Get(p)
+			local fast = eventFast or (pdata ~= nil and potionOn(pdata, "speed")) -- Speed Rush or a Speed Potion
+			local wantSpeed = if fast then starter.CharacterWalkSpeed * 2 else starter.CharacterWalkSpeed
 			local humanoid = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
 			-- a speed of 0 means a cutscene has frozen the player; leave that alone
 			if humanoid and humanoid.WalkSpeed > 0 and humanoid.WalkSpeed ~= wantSpeed then
@@ -1338,6 +1446,14 @@ local function onPlayerAdded(player)
 	local data = PlayerData.Load(player)
 	if not data then
 		return
+	end
+
+	-- Bought the Robux pickaxe Game Pass on the website, or before saving worked?
+	if Config.ROBUX_PICKAXE.passId ~= 0 and not data.robuxPickaxe then
+		local ok, owns = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, Config.ROBUX_PICKAXE.passId)
+		if ok and owns then
+			data.robuxPickaxe = true
+		end
 	end
 
 	local leaderstats = Instance.new("Folder")

@@ -44,6 +44,9 @@ local function newData()
 		achievements = {}, -- e.g. { Gold100 = true }
 		title = "", -- the title you're wearing above your head
 		rarest = "", -- id of the rarest ore you've ever found
+		robuxPickaxe = false, -- owns the Robux pickaxe Game Pass
+		potions = {}, -- when each potion runs out (os.time), e.g. { speed = 1765432100 }
+		receipts = {}, -- recent Robux purchase IDs, so a purchase is never given twice
 	}
 end
 
@@ -103,10 +106,11 @@ function PlayerData.Get(player)
 	return profile and profile.data
 end
 
+-- Returns true if saved, false if saving failed, nil if saving is off (e.g. no DataStores).
 function PlayerData.Save(player)
 	local profile = profiles[player]
 	if not profile or not profile.canSave or not store then
-		return
+		return nil
 	end
 	local ok, err = pcall(function()
 		store:SetAsync(saveKey(player), profile.data)
@@ -114,6 +118,7 @@ function PlayerData.Save(player)
 	if not ok then
 		warn("[PlayerData] Save failed for " .. player.Name .. ": " .. tostring(err))
 	end
+	return ok
 end
 
 function PlayerData.Release(player)

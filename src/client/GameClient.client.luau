@@ -15,6 +15,7 @@ local Cutscene = require(script.Parent:WaitForChild("Cutscene"))
 local OwnerMenu = require(script.Parent:WaitForChild("OwnerMenu"))
 local Social = require(script.Parent:WaitForChild("Social"))
 local Effects = require(script.Parent:WaitForChild("Effects"))
+local ShopUI = require(script.Parent:WaitForChild("ShopUI"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local MineBlock = Remotes:WaitForChild("MineBlock")
 local Notify = Remotes:WaitForChild("Notify")
@@ -51,6 +52,8 @@ local state = {
 	achievements = {},
 	title = "",
 	rarest = "",
+	robuxPickaxe = false,
+	potionsLeft = {},
 }
 
 -- 1234567 -> "1,234,567"
@@ -159,11 +162,12 @@ local itemsLabel = label(panel, {
 local buttonColumn = make("Frame", {
 	AnchorPoint = Vector2.new(1, 0.5),
 	Position = UDim2.new(1, -12, 0.5, 0),
-	Size = UDim2.fromOffset(130, 252),
+	Size = UDim2.fromOffset(130, 304),
 	BackgroundTransparency = 1,
 }, gui)
 make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, buttonColumn)
 local shopButton = button(buttonColumn, "🛒 Shop", Color3.fromRGB(245, 170, 40), { Size = UDim2.fromOffset(130, 44), LayoutOrder = 1 })
+local robuxButton = button(buttonColumn, "💎 Robux Shop", Color3.fromRGB(0, 170, 110), { Size = UDim2.fromOffset(130, 44), LayoutOrder = 1 })
 local statsButton = button(buttonColumn, "📊 Stats", Color3.fromRGB(150, 90, 230), { Size = UDim2.fromOffset(130, 44), LayoutOrder = 2 })
 local surfaceButton = button(buttonColumn, "⬆️ Surface", Color3.fromRGB(70, 140, 240), { Size = UDim2.fromOffset(130, 44), LayoutOrder = 5 })
 
@@ -202,55 +206,17 @@ local banner = label(gui, {
 	ZIndex = 5,
 })
 
--- Shop window (centre, hidden until opened)
-local shop = make("Frame", {
-	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.5),
-	Size = UDim2.fromOffset(660, 290),
-	BackgroundColor3 = PANEL_COLOR,
-	Visible = false,
-}, gui)
-round(shop, 16)
-label(shop, {
-	Text = "🛒 Shop",
-	Position = UDim2.fromOffset(16, 10),
-	Size = UDim2.new(1, -80, 0, 40),
+-- Shop window (centre, hidden until opened): pickaxes, backpacks, potions,
+-- rebirth and the Robux shop. It lives in ShopUI.
+local shopUI = ShopUI.Create(gui, {
+	make = make,
+	button = button,
+	label = label,
+	round = round,
+	formatNumber = formatNumber,
+	panelColor = PANEL_COLOR,
 })
-local closeButton = button(shop, "X", Color3.fromRGB(220, 60, 60), {
-	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -10, 0, 10),
-	Size = UDim2.fromOffset(40, 40),
-})
-
-local function shopCard(xScale, title)
-	local card = make("Frame", {
-		Position = UDim2.new(xScale, 12, 0, 62),
-		Size = UDim2.new(1 / 3, -16, 1, -74),
-		BackgroundColor3 = Color3.fromRGB(50, 50, 70),
-	}, shop)
-	round(card)
-	label(card, { Text = title, Position = UDim2.fromOffset(10, 8), Size = UDim2.new(1, -20, 0, 24), TextColor3 = Color3.fromRGB(180, 180, 200) })
-	local nameLabel = label(card, { Position = UDim2.fromOffset(10, 38), Size = UDim2.new(1, -20, 0, 30) })
-	local statLabel = label(card, {
-		Position = UDim2.fromOffset(10, 74),
-		Size = UDim2.new(1, -20, 0, 50),
-		TextScaled = false,
-		TextSize = 16,
-		TextWrapped = true,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		Font = Enum.Font.GothamMedium,
-	})
-	local buyButton = button(card, "Buy", Color3.fromRGB(60, 190, 100), {
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -10),
-		Size = UDim2.new(1, -20, 0, 44),
-	})
-	return nameLabel, statLabel, buyButton
-end
-
-local pickName, pickStats, pickBuy = shopCard(0, "Next pickaxe")
-local bagName, bagStats, bagBuy = shopCard(1 / 3, "Next backpack")
-local rebirthName, rebirthStats, rebirthBuy = shopCard(2 / 3, "Rebirth")
+local shop = shopUI.window
 
 -- Stats & achievements window (centre, hidden until opened)
 local statsWindow = make("Frame", {
@@ -343,41 +309,7 @@ local function showBanner(text, color)
 end
 
 local function refreshShop()
-	local nextPick = Config.Pickaxes[state.pickaxe + 1]
-	if nextPick then
-		local current = Config.Pickaxes[state.pickaxe]
-		pickName.Text = nextPick.name
-		pickStats.Text = ("Power %d → %d\nSwings faster!"):format(current.power, nextPick.power)
-		pickBuy.Text = ("Buy: %d 💰"):format(nextPick.price)
-		pickBuy.BackgroundColor3 = if state.coins >= nextPick.price then Color3.fromRGB(60, 190, 100) else Color3.fromRGB(110, 110, 125)
-	else
-		pickName.Text = Config.Pickaxes[state.pickaxe].name
-		pickStats.Text = "You have the best pickaxe!"
-		pickBuy.Text = "MAXED 🏆"
-		pickBuy.BackgroundColor3 = Color3.fromRGB(110, 110, 125)
-	end
-
-	local nextBag = Config.Backpacks[state.backpack + 1]
-	if nextBag then
-		bagName.Text = nextBag.name
-		bagStats.Text = ("Carry %d → %d blocks"):format(state.capacity, nextBag.capacity)
-		bagBuy.Text = ("Buy: %d 💰"):format(nextBag.price)
-		bagBuy.BackgroundColor3 = if state.coins >= nextBag.price then Color3.fromRGB(60, 190, 100) else Color3.fromRGB(110, 110, 125)
-	else
-		bagName.Text = Config.Backpacks[state.backpack].name
-		bagStats.Text = "You have the biggest bag!"
-		bagBuy.Text = "MAXED 🏆"
-		bagBuy.BackgroundColor3 = Color3.fromRGB(110, 110, 125)
-	end
-
-	local cost = Config.RebirthCost(state.rebirths)
-	rebirthName.Text = ("🔁 Rebirth %d"):format(state.rebirths + 1)
-	rebirthStats.Text = ("Money x%s → x%s\nResets coins, pickaxe & bag"):format(tostring(Config.MoneyMultiplier(state.rebirths)),
-		tostring(Config.MoneyMultiplier(state.rebirths + 1)))
-	if rebirthBuy.Text ~= "Tap again to rebirth!" then
-		rebirthBuy.Text = ("Cost: %s 💰"):format(formatNumber(cost))
-	end
-	rebirthBuy.BackgroundColor3 = if state.coins >= cost then Color3.fromRGB(230, 120, 40) else Color3.fromRGB(110, 110, 125)
+	shopUI.Refresh(state)
 end
 
 -- What each achievement asks you to do, in words
@@ -547,7 +479,7 @@ local function refreshPanel()
 	animateCoins(state.coins)
 	bagLabel.Text = ("🎒 %d / %d"):format(state.used, state.capacity)
 	bagLabel.TextColor3 = if state.used >= state.capacity then Color3.fromRGB(255, 120, 90) else Color3.new(1, 1, 1)
-	pickLabel.Text = "⛏️ " .. Config.Pickaxes[state.pickaxe].name
+	pickLabel.Text = "⛏️ " .. Config.PickaxeFor(state).name
 
 	-- List what's in the backpack, most valuable first.
 	local parts = {}
@@ -603,6 +535,11 @@ shopButton.Activated:Connect(function()
 	shop.Visible = not shop.Visible
 	statsWindow.Visible = false
 end)
+robuxButton.Activated:Connect(function()
+	shop.Visible = true
+	shopUI.ShowTab("robux")
+	statsWindow.Visible = false
+end)
 statsButton.Activated:Connect(function()
 	statsWindow.Visible = not statsWindow.Visible
 	shop.Visible = false
@@ -614,45 +551,12 @@ end)
 removeTitleButton.Activated:Connect(function()
 	EquipTitle:FireServer(nil)
 end)
-closeButton.Activated:Connect(function()
-	shop.Visible = false
-end)
+
 surfaceButton.Activated:Connect(function()
 	GoToSurface:FireServer()
 end)
 
-local function tryBuy(kind)
-	local ok, message = Buy:InvokeServer(kind)
-	showToast(message, if ok then Color3.fromRGB(90, 230, 120) else Color3.fromRGB(255, 140, 100))
-end
-pickBuy.Activated:Connect(function()
-	tryBuy("pickaxe")
-end)
-bagBuy.Activated:Connect(function()
-	tryBuy("backpack")
-end)
--- Rebirth wipes your coins, so it asks for a second tap first
-local rebirthArmed = false
-rebirthBuy.Activated:Connect(function()
-	if state.coins < Config.RebirthCost(state.rebirths) then
-		tryBuy("rebirth") -- the server explains how many coins are missing
-		return
-	end
-	if not rebirthArmed then
-		rebirthArmed = true
-		rebirthBuy.Text = "Tap again to rebirth!"
-		task.delay(3, function()
-			rebirthArmed = false
-			rebirthBuy.Text = ""
-			refreshShop()
-		end)
-		return
-	end
-	rebirthArmed = false
-	rebirthBuy.Text = ""
-	tryBuy("rebirth")
-	refreshShop()
-end)
+
 
 local ui = { make = make, button = button, label = label, round = round, showToast = showToast, formatNumber = formatNumber }
 
@@ -857,10 +761,10 @@ local function startMining(tool, baseGrip)
 			local block = getTargetBlock()
 			if block then
 				MineBlock:FireServer(block)
-				Effects.HitSparks(mouse.Hit.Position, Config.Pickaxes[state.pickaxe].tipColor)
+				Effects.HitSparks(mouse.Hit.Position, Config.PickaxeFor(state).tipColor)
 				swingAnimation(tool, baseGrip)
 			end
-			task.wait(Config.Pickaxes[state.pickaxe].cooldown)
+			task.wait(Config.PickaxeFor(state).cooldown)
 		end
 		miningLoopRunning = false
 	end)
