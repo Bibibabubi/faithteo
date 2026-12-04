@@ -38,6 +38,7 @@ local luck = 1 -- the owner's Luck event makes rare ores more likely
 local blocksFolder: Folder
 local spawnPoint: SpawnLocation
 local generated = {} -- remembers every spot that has had a block (even if mined since)
+local liveBlocks = {} -- the blocks that exist right now, by grid spot (for TNT)
 
 local function key(x, y, z)
 	return x .. "," .. y .. "," .. z
@@ -242,6 +243,7 @@ local function createBlock(x, y, z)
 	part:SetAttribute("GridY", y)
 	part:SetAttribute("GridZ", z)
 	part.Parent = blocksFolder
+	liveBlocks[k] = part
 end
 
 local function generateTopLayer()
@@ -430,6 +432,7 @@ end
 function MineGenerator.Reset()
 	blocksFolder:ClearAllChildren()
 	table.clear(generated)
+	table.clear(liveBlocks)
 	generateTopLayer()
 end
 
@@ -463,6 +466,26 @@ function MineGenerator.GetSurfacePosition()
 end
 
 -- Hits a block. Returns (wasBroken, oreInfo).
+-- TNT: every mine block that exists right now within `radius` studs of `position`.
+function MineGenerator.BlocksInRadius(position, radius)
+	local found = {}
+	local cx = (position.X + HALF_X) / BS + 0.5
+	local cy = -position.Y / BS + 0.5
+	local cz = (position.Z + HALF_Z) / BS + 0.5
+	local r = math.ceil(radius / BS) + 1
+	for x = math.floor(cx) - r, math.ceil(cx) + r do
+		for y = math.floor(cy) - r, math.ceil(cy) + r do
+			for z = math.floor(cz) - r, math.ceil(cz) + r do
+				local part = liveBlocks[key(x, y, z)]
+				if part and part.Parent and (part.Position - position).Magnitude <= radius then
+					table.insert(found, part)
+				end
+			end
+		end
+	end
+	return found
+end
+
 function MineGenerator.Damage(part, amount)
 	local ore = Config.OreById[part:GetAttribute("OreId")]
 	local health = part:GetAttribute("Health") - amount
@@ -480,6 +503,7 @@ function MineGenerator.Damage(part, amount)
 	if not (x and y and z) then
 		return true, ore -- a block placed from the Owner Menu
 	end
+	liveBlocks[key(x, y, z)] = nil
 
 	-- Reveal the blocks around the hole we just made.
 	for _, offset in ipairs(NEIGHBORS) do

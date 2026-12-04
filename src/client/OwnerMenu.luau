@@ -66,6 +66,7 @@ function OwnerMenu.Init(gui, ui)
 		}, panel)
 	end
 	local orePage, playerPage, eventPage, feedbackPage = page(), page(), page(), page()
+	local tntPage = page()
 
 	local function box(parent, placeholder, text, position, size)
 		local textBox = make("TextBox", {
@@ -354,11 +355,44 @@ function OwnerMenu.Init(gui, ui)
 	end
 	refresh.Activated:Connect(loadFeedback)
 
+	-- TNT TAB: choose what's in the TNT shop ----------------------------------------
+	label(tntPage, { Text = "Put TNT in the shop for everyone:", Size = UDim2.new(1, 0, 0, 26), TextColor3 = Color3.fromRGB(200, 200, 215) })
+	label(tntPage, { Text = "How many each:", Position = UDim2.fromOffset(0, 32), Size = UDim2.fromOffset(150, 30),
+		TextColor3 = Color3.fromRGB(200, 200, 215) })
+	local tntAmountBox = box(tntPage, "5", "5", UDim2.fromOffset(156, 32), UDim2.fromOffset(70, 30))
+	for i, tnt in ipairs(Config.TNT) do
+		local col, row = (i - 1) % 2, (i - 1) // 2
+		local b = button(tntPage, tnt.name, Color3.fromRGB(55, 45, 75), {
+			Position = UDim2.fromOffset(col * 188, 72 + row * 46),
+			Size = UDim2.fromOffset(182, 40),
+			TextColor3 = tnt.color,
+		})
+		b.Activated:Connect(function()
+			run("tntStock", tnt.id, tntAmountBox.Text)
+		end)
+	end
+	local everything = button(tntPage, "💣 Everything in stock", Color3.fromRGB(200, 80, 40),
+		{ Position = UDim2.fromOffset(0, 264), Size = UDim2.new(0.5, -4, 0, 40) })
+	everything.Activated:Connect(function()
+		run("tntStockAll", tntAmountBox.Text)
+	end)
+	local randomStock = button(tntPage, "🎲 Random restock", Color3.fromRGB(70, 120, 200),
+		{ Position = UDim2.new(0.5, 4, 0, 264), Size = UDim2.new(0.5, -4, 0, 40) })
+	randomStock.Activated:Connect(function()
+		run("tntRestock")
+	end)
+	label(tntPage, {
+		Text = "Tap a TNT to put that many in the shop for every player (type 0 to take it out). The shop still restocks by itself every 5 minutes.",
+		Position = UDim2.fromOffset(0, 316), Size = UDim2.new(1, 0, 0, 60), TextScaled = false, TextSize = 13, TextWrapped = true,
+		TextYAlignment = Enum.TextYAlignment.Top, Font = Enum.Font.GothamMedium, TextColor3 = Color3.fromRGB(170, 170, 190),
+	})
+
 	-- TABS -------------------------------------------------------------------------
 	local tabs = {
 		{ "⛏️ Ores", orePage },
 		{ "👥 Players", playerPage, refreshOnline },
 		{ "⚡ Events", eventPage },
+		{ "💣 TNT", tntPage },
 		{ "💬 Feedback", feedbackPage, loadFeedback },
 	}
 	local tabButtons = {}
@@ -373,8 +407,8 @@ function OwnerMenu.Init(gui, ui)
 	end
 	for i, tab in ipairs(tabs) do
 		tabButtons[i] = button(panel, tab[1], Color3.fromRGB(60, 50, 85), {
-			Position = UDim2.fromOffset(14 + (i - 1) * 94, 46),
-			Size = UDim2.fromOffset(90, 32),
+			Position = UDim2.fromOffset(14 + (i - 1) * 75, 46),
+			Size = UDim2.fromOffset(71, 32),
 		})
 		tabButtons[i].Activated:Connect(function()
 			show(i)

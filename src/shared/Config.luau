@@ -329,23 +329,88 @@ Config.Backpacks = {
 	{ name = "Dino Den", capacity = 25000, price = 50000000 },
 }
 
--- POTIONS (bought with coins; they only boost YOU, for 10 minutes) ------------
--- Buying a potion you already have adds another 10 minutes.
-Config.POTION_MINUTES = 10
-Config.Potions = {
-	{ id = "speed", name = "⚡ Speed Potion", text = "Run twice as fast", price = 2500, color = Color3.fromRGB(70, 180, 255) },
-	{ id = "power", name = "💪 Power Potion", text = "Your pickaxe hits twice as hard", price = 10000, color = Color3.fromRGB(255, 120, 60) },
-	{ id = "coins", name = "💰 Coin Potion", text = "Sell for 2x coins", price = 15000, color = Color3.fromRGB(240, 190, 40) },
-	{ id = "mutation", name = "🧬 Mutation Potion", text = "Your ores mutate 5x more often", price = 40000, color = Color3.fromRGB(200, 80, 230) },
+-- NUMBERS: 1500 -> "1.5K", 2300000 -> "2.3M", then B (billions), T (trillions)...
+local SUFFIXES = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc" }
+function Config.Short(n)
+	n = math.floor(tonumber(n) or 0)
+	if math.abs(n) < 1000 then
+		return tostring(n)
+	end
+	local value, i = n, 1
+	while math.abs(value) >= 1000 and i < #SUFFIXES do
+		value /= 1000
+		i += 1
+	end
+	local text
+	if math.abs(value) >= 100 then
+		text = tostring(math.floor(value))
+	else
+		text = ("%.1f"):format(math.floor(value * 10) / 10)
+		text = (text:gsub("%.0$", ""))
+	end
+	return text .. SUFFIXES[i]
+end
+
+-- STRENGTH AND TRAINING --------------------------------------------------------
+-- Train on your own plot to get stronger. Strength makes you dig harder:
+-- every 500 strength adds +1x to your pickaxe's power.
+Config.STRENGTH_PER_BONUS = 500
+function Config.DigMultiplier(strength)
+	return 1 + (strength or 0) / Config.STRENGTH_PER_BONUS
+end
+
+Config.TRAINING_PLOTS = 20 -- one plot per player (servers hold 20 players)
+Config.TRAIN_COOLDOWN = 0.3 -- seconds between lifts
+-- The equipment on every plot. Bigger equipment needs more strength to lift,
+-- and gives much more strength per lift.
+Config.Training = {
+	{ id = "dumbbell", name = "Dumbbell", needs = 0, gain = 1 },
+	{ id = "bench", name = "Bench Press", needs = 1000, gain = 6 },
+	{ id = "boulder", name = "Boulder Lift", needs = 15000, gain = 40 },
+	{ id = "tire", name = "Titan Tire", needs = 200000, gain = 300 },
 }
-Config.PotionById = {}
-for _, potion in ipairs(Config.Potions) do
-	Config.PotionById[potion.id] = potion
+Config.TrainingById = {}
+for _, equipment in ipairs(Config.Training) do
+	Config.TrainingById[equipment.id] = equipment
+end
+
+-- POWER TRAINING (Robux): multiplies the strength you get from every lift.
+-- Bought one step at a time; each step replaces the one before.
+Config.PowerTraining = {
+	{ multiplier = 2, robux = 2, productId = 3739482201 },
+	{ multiplier = 4, robux = 4, productId = 3739482286 },
+	{ multiplier = 6, robux = 8, productId = 3739482306 },
+	{ multiplier = 8, robux = 16, productId = 3739482330 },
+	{ multiplier = 10, robux = 32, productId = 3739482346 },
+}
+function Config.TrainingMultiplier(tier)
+	local step = Config.PowerTraining[tier or 0]
+	return if step then step.multiplier else 1
+end
+
+-- TNT ---------------------------------------------------------------------------
+-- The TNT shop restocks every 5 minutes. Each kind has a chance to be in stock,
+-- and how many of it each player may buy until the next restock.
+-- radius = how many blocks around it get blown up.
+Config.TNT_RESTOCK_SECONDS = 300
+Config.TNT = {
+	{ id = "Common", name = "Common TNT", price = 500, radius = 1, chance = 1, stock = { 4, 8 }, color = Color3.fromRGB(200, 200, 200) },
+	{ id = "Uncommon", name = "Uncommon TNT", price = 2500, radius = 1.5, chance = 0.7, stock = { 3, 6 }, color = Color3.fromRGB(90, 220, 90) },
+	{ id = "Rare", name = "Rare TNT", price = 10000, radius = 2, chance = 0.5, stock = { 2, 5 }, color = Color3.fromRGB(70, 150, 255) },
+	{ id = "Epic", name = "Epic TNT", price = 40000, radius = 2.5, chance = 0.3, stock = { 2, 4 }, color = Color3.fromRGB(170, 80, 255) },
+	{ id = "Legendary", name = "Legendary TNT", price = 150000, radius = 3, chance = 0.15, stock = { 1, 3 }, color = Color3.fromRGB(255, 200, 40) },
+	{ id = "Mythic", name = "Mythic TNT", price = 600000, radius = 3.5, chance = 0.07, stock = { 1, 2 }, color = Color3.fromRGB(255, 90, 200) },
+	{ id = "Ultra", name = "Ultra TNT", price = 2500000, radius = 4, chance = 0.03, stock = { 1, 1 }, color = Color3.fromRGB(255, 50, 50) },
+	{ id = "Quasar", name = "Quasar TNT", price = 10000000, radius = 4.5, chance = 0.01, stock = { 1, 1 }, color = Color3.fromRGB(80, 240, 255) },
+}
+Config.TntById = {}
+for _, tnt in ipairs(Config.TNT) do
+	Config.TntById[tnt.id] = tnt
 end
 
 -- THE ROBUX SHOP -------------------------------------------------------------
 -- Robux items need IDs from the Creator Hub (create.roblox.com):
---   the pickaxe is a Game Pass (bought once, kept forever, even after rebirths),
+--   the pickaxe is a Game Pass (bought once, kept forever),
 --   the coin packs are Developer Products (can be bought again and again).
 -- An ID of 0 means "not set up yet": the shop says "coming soon" for it.
 Config.ROBUX_PICKAXE = {
@@ -372,20 +437,7 @@ function Config.PickaxeFor(t)
 	return Config.Pickaxes[t.pickaxe] or Config.Pickaxes[1]
 end
 
--- REBIRTH ------------------------------------------------------------------
--- Rebirthing resets your coins, pickaxe, backpack and bag, but every rebirth
--- makes ALL your sales worth more: 1 rebirth = 1.5x, 2 = 2x, 3 = 2.5x...
--- Your stats, achievements, titles and rarest find are kept.
-Config.REBIRTH_BASE_COST = 1000000 -- the 1st rebirth; the 2nd costs 2x this, the 3rd 3x...
-Config.REBIRTH_BONUS = 0.5 -- extra money per rebirth
 
-function Config.RebirthCost(rebirths)
-	return Config.REBIRTH_BASE_COST * (rebirths + 1)
-end
-
-function Config.MoneyMultiplier(rebirths)
-	return 1 + Config.REBIRTH_BONUS * rebirths
-end
 
 -- CHAT, TRADING AND FEEDBACK ---------------------------------------------------
 Config.CHAT_ANNOUNCE_RARITY = "Legendary" -- finds this rare or rarer are posted in chat
@@ -407,7 +459,7 @@ Config.GrowSeconds = { -- by rarity: rarer gems take longer to grow
 -- kind = "ore"    -> mine `goal` of the ore `ore`
 -- kind = "rarity" -> mine `goal` of anything with rarity `rarity`
 -- kind = "stat"   -> reach `goal` in the stat `stat`
---                    (totalMined, bestDepth, totalEarned, harvests, rebirths or mutations)
+--                    (totalMined, bestDepth, totalEarned, harvests, strength or mutations)
 -- reward = coins you get; title = a name tag you can wear above your head
 Config.Achievements = {
 	{ id = "FirstSparkle", name = "First Sparkle", kind = "rarity", rarity = "Epic", goal = 1, reward = 500 },
@@ -427,8 +479,8 @@ Config.Achievements = {
 	{ id = "Unknown1", name = "???", kind = "rarity", rarity = "???", goal = 1, reward = 100000, title = "???" },
 	{ id = "Qurora1", name = "QURORA", kind = "rarity", rarity = "Qurora", goal = 1, reward = 1000000, title = "✦ Qurora Finder ✦" },
 	{ id = "Funky1", name = "TIKI TIKI FUNK!", kind = "rarity", rarity = "Funky", goal = 1, reward = 5000000, title = "🎵 Tiki Tiki Funky 🎵" },
-	{ id = "Reborn1", name = "Born Again", kind = "stat", stat = "rebirths", goal = 1, reward = 50000, title = "Reborn" },
-	{ id = "Reborn5", name = "Phoenix Rising", kind = "stat", stat = "rebirths", goal = 5, reward = 500000, title = "Phoenix" },
+	{ id = "Strong1", name = "Getting Strong", kind = "stat", stat = "strength", goal = 1000, reward = 20000, title = "Gym Rat" },
+	{ id = "Strong2", name = "Mountain Mover", kind = "stat", stat = "strength", goal = 100000, reward = 1000000, title = "💪 Titan" },
 	{ id = "Depth250", name = "Into the Magma", kind = "stat", stat = "bestDepth", goal = 250, reward = 250000, title = "Lava Walker" },
 	{ id = "Depth500", name = "The Very Bottom", kind = "stat", stat = "bestDepth", goal = 500, reward = 5000000, title = "Core Digger" },
 	{ id = "Mutant50", name = "Mutant Collector", kind = "stat", stat = "mutations", goal = 50, reward = 500000, title = "Mutant" },

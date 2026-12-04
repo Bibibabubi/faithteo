@@ -1,11 +1,10 @@
 -- ShopUI
 -- ======
 -- The shop window, with tabs:
---   ⛏️ PICKAXES:  every pickaxe on display, spinning in 3D. Buy them in order.
---   🎒 BACKPACKS: every backpack, also bought in order.
---   🧪 POTIONS:   10-minute boosts just for you (speed, power, coins, mutations).
---   🔁 REBIRTH:   reset for a permanent money multiplier.
---   💎 ROBUX SHOP: the Supreme Starlight Pickaxe and coin packs.
+--   💣 TNT:        the TNT shop. Its stock changes every 5 minutes.
+--   ⛏️ PICKAXES:   every pickaxe on display, spinning in 3D. Buy them in order.
+--   🎒 BAGS:       every backpack, also bought in order.
+--   💎 ROBUX SHOP: the Supreme Starlight Pickaxe, coin packs and Power Training.
 -- The server checks every purchase; this file only shows things and asks.
 
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -74,10 +73,9 @@ function ShopUI.Create(gui, h)
 	-- TABS --------------------------------------------------------------------------
 	local pages, tabButtons = {}, {}
 	local TABS = {
+		{ "tnt", "💣 TNT", Color3.fromRGB(220, 70, 50) },
 		{ "pickaxes", "⛏️ Pickaxes", Color3.fromRGB(90, 150, 230) },
-		{ "backpacks", "🎒 Backpacks", Color3.fromRGB(150, 110, 220) },
-		{ "potions", "🧪 Potions", Color3.fromRGB(200, 90, 170) },
-		{ "rebirth", "🔁 Rebirth", Color3.fromRGB(230, 120, 40) },
+		{ "backpacks", "🎒 Bags", Color3.fromRGB(150, 110, 220) },
 		{ "robux", "💎 Robux Shop", ROBUX_GREEN },
 	}
 	local function showTab(id)
@@ -188,6 +186,60 @@ function ShopUI.Create(gui, h)
 		end
 	end)
 
+	-- 💣 TNT ---------------------------------------------------------------------
+	local tntPage = pages.tnt
+	local restockLabel = label(tntPage, {
+		Text = "",
+		Position = UDim2.fromOffset(2, 0),
+		Size = UDim2.new(1, -12, 0, 28),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextColor3 = Color3.fromRGB(255, 200, 120),
+	})
+	local tntGrid = make("Frame", {
+		Position = UDim2.fromOffset(0, 34),
+		Size = UDim2.new(1, -10, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+	}, tntPage)
+	grid(tntGrid, 172, 236)
+	local tntCards = {}
+	for i, tnt in ipairs(Config.TNT) do
+		local c = card(tntGrid, i)
+		make("UIStroke", { Color = tnt.color, Thickness = 2 }, c)
+		label(c, { Text = "💣", Position = UDim2.fromOffset(0, 6), Size = UDim2.new(1, 0, 0, 50), TextXAlignment = Enum.TextXAlignment.Center })
+		text(c, tnt.name, 58, 24, 16, tnt.color)
+		local blocks = math.floor(tnt.radius * 2 + 1)
+		text(c, ("💥 Blasts about %d×%d×%d blocks"):format(blocks, blocks, blocks), 84, 18, 12, Color3.fromRGB(220, 220, 235), Enum.Font.GothamMedium)
+		text(c, ("💰 %s"):format(fmt(tnt.price)), 104, 20, 15, Color3.fromRGB(255, 220, 90))
+		local stock = text(c, "", 128, 20, 14, Color3.fromRGB(150, 255, 170))
+		local owned = text(c, "", 150, 18, 12, Color3.fromRGB(180, 180, 200), Enum.Font.GothamMedium)
+		local b = button(c, "Buy", GREY, { Position = UDim2.new(0, 8, 1, -44), Size = UDim2.new(1, -16, 0, 36) })
+		b.Activated:Connect(function()
+			ask("tnt", tnt.id)
+		end)
+		tntCards[tnt.id] = { card = c, stock = stock, owned = owned, button = b }
+	end
+	label(tntPage, {
+		Text = "Hold a TNT from your hotbar and click a spot in the mine to throw it! 💥",
+		Position = UDim2.new(0, 2, 0, 34 + 2 * 246 + 6),
+		Size = UDim2.new(1, -12, 0, 24),
+		TextScaled = false,
+		TextSize = 13,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextColor3 = Color3.fromRGB(180, 180, 200),
+		Font = Enum.Font.GothamMedium,
+	})
+	-- The restock countdown ticks every second
+	task.spawn(function()
+		while true do
+			if state and state.tntRestockAt then
+				local left = math.max(0, math.floor(state.tntRestockAt - workspace:GetServerTimeNow()))
+				restockLabel.Text = ("🔄 New stock in %d:%02d"):format(left // 60, left % 60)
+			end
+			task.wait(1)
+		end
+	end)
+
 	-- ⛏️ PICKAXES --------------------------------------------------------------------
 	grid(pages.pickaxes, 170, 230)
 	local pickCards = {}
@@ -226,7 +278,7 @@ function ShopUI.Create(gui, h)
 	make("UIStroke", { Color = Color3.fromRGB(110, 220, 255), Thickness = 2 }, robuxPickCard.card)
 	robuxPickCard.button.Activated:Connect(buyRobuxPickaxe)
 
-	-- 🎒 BACKPACKS -------------------------------------------------------------------
+	-- 🎒 BAGS -------------------------------------------------------------------------
 	grid(pages.backpacks, 170, 170)
 	local bagCards = {}
 	for level, info in ipairs(Config.Backpacks) do
@@ -247,67 +299,6 @@ function ShopUI.Create(gui, h)
 		bagCards[level] = b
 	end
 
-	-- 🧪 POTIONS ---------------------------------------------------------------------
-	grid(pages.potions, 172, 250)
-	local potionCards = {}
-	for i, potion in ipairs(Config.Potions) do
-		local c = card(pages.potions, i)
-		make("UIStroke", { Color = potion.color, Thickness = 2 }, c)
-		label(c, { Text = "🧪", Position = UDim2.fromOffset(0, 8), Size = UDim2.new(1, 0, 0, 56), TextXAlignment = Enum.TextXAlignment.Center })
-		text(c, potion.name, 70, 26, 16, potion.color)
-		text(c, potion.text, 98, 36, 13, Color3.fromRGB(220, 220, 235), Enum.Font.GothamMedium)
-		text(c, ("Lasts %d minutes. Buy again for more time."):format(Config.POTION_MINUTES), 136, 32, 11, Color3.fromRGB(160, 160, 180), Enum.Font.GothamMedium)
-		local timer = text(c, "", 170, 20, 14, Color3.fromRGB(120, 255, 150))
-		local b = button(c, ("💰 %s"):format(fmt(potion.price)), GREY, { Position = UDim2.new(0, 8, 1, -44), Size = UDim2.new(1, -16, 0, 36) })
-		b.Activated:Connect(function()
-			ask("potion", potion.id)
-		end)
-		potionCards[potion.id] = { button = b, timer = timer }
-	end
-	local potionsReceivedAt = os.clock()
-	task.spawn(function()
-		while true do
-			if state then
-				for id, entry in pairs(potionCards) do
-					local left = math.floor(((state.potionsLeft or {})[id] or 0) - (os.clock() - potionsReceivedAt))
-					entry.timer.Text = if left > 0 then ("Active: %d:%02d left"):format(left // 60, left % 60) else ""
-				end
-			end
-			task.wait(1)
-		end
-	end)
-
-	-- 🔁 REBIRTH ---------------------------------------------------------------------
-	local rebirthCard = card(pages.rebirth, 1)
-	rebirthCard.Size = UDim2.new(1, -12, 0, 250)
-	local rebirthTitle = text(rebirthCard, "", 16, 40, 28, Color3.fromRGB(255, 190, 90))
-	local rebirthInfo = text(rebirthCard, "", 64, 110, 17, Color3.fromRGB(225, 225, 240), Enum.Font.GothamMedium)
-	local rebirthButton = button(rebirthCard, "", GREY, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16),
-		Size = UDim2.fromOffset(320, 50) })
-	local rebirthArmed = false
-	rebirthButton.Activated:Connect(function()
-		if not state then
-			return
-		end
-		if state.coins < Config.RebirthCost(state.rebirths) then
-			ask("rebirth") -- the server explains how many coins are missing
-			return
-		end
-		-- Rebirth wipes your coins, so it asks for a second tap first
-		if not rebirthArmed then
-			rebirthArmed = true
-			rebirthButton.Text = "Tap again to rebirth!"
-			task.delay(3, function()
-				rebirthArmed = false
-				refresh()
-			end)
-			return
-		end
-		rebirthArmed = false
-		ask("rebirth")
-		refresh()
-	end)
-
 	-- 💎 ROBUX SHOP ------------------------------------------------------------------
 	local robuxPage = pages.robux
 	local big = card(robuxPage, 1)
@@ -316,7 +307,7 @@ function ShopUI.Create(gui, h)
 	make("UIStroke", { Color = Color3.fromRGB(110, 220, 255), Thickness = 3 }, big)
 	text(big, "💎 " .. Config.ROBUX_PICKAXE.name, 8, 26, 17, Color3.fromRGB(150, 230, 255))
 	preview(big, "robux", UDim2.fromOffset(10, 38), UDim2.new(1, -20, 0, 150))
-	text(big, ("⚡ Power %s (the strongest in the game!)\nSwings super fast • Keep it forever, even after rebirths"):format(fmt(Config.ROBUX_PICKAXE.power)),
+	text(big, ("⚡ Power %s (the strongest in the game!)\nSwings super fast • Keep it forever"):format(fmt(Config.ROBUX_PICKAXE.power)),
 		194, 62, 13, Color3.fromRGB(230, 230, 245), Enum.Font.GothamMedium)
 	local bigButton = button(big, "", ROBUX_GREEN, { Position = UDim2.new(0, 10, 1, -54), Size = UDim2.new(1, -20, 0, 44) })
 	bigButton.Activated:Connect(buyRobuxPickaxe)
@@ -339,6 +330,39 @@ function ShopUI.Create(gui, h)
 		end)
 	end
 
+	-- Power Training: multiplies the strength from every lift. Bought in order.
+	label(robuxPage, {
+		Text = "💪 Power Training: every lift on your plot gives more strength",
+		Position = UDim2.fromOffset(2, 334),
+		Size = UDim2.new(1, -12, 0, 26),
+	})
+	local trainingButtons = {}
+	for tier, step in ipairs(Config.PowerTraining) do
+		local c = card(robuxPage, 10 + tier)
+		c.Position = UDim2.fromOffset(2 + (tier - 1) * 144, 366)
+		c.Size = UDim2.fromOffset(136, 120)
+		make("UIStroke", { Color = Color3.fromRGB(255, 140, 60), Thickness = 2 }, c)
+		text(c, ("%dx"):format(step.multiplier), 6, 40, 34, Color3.fromRGB(255, 160, 80))
+		text(c, "strength per lift", 46, 18, 12, Color3.fromRGB(220, 220, 235), Enum.Font.GothamMedium)
+		local b = button(c, ("%d Robux"):format(step.robux), ROBUX_GREEN, { Position = UDim2.new(0, 8, 1, -42), Size = UDim2.new(1, -16, 0, 34) })
+		b.Activated:Connect(function()
+			if not state then
+				return
+			end
+			if state.trainingTier >= tier then
+				say(("You already have %dx Power Training! 💪"):format(Config.TrainingMultiplier(state.trainingTier)), true)
+			elseif tier > state.trainingTier + 1 then
+				say(("Get %dx Power Training first!"):format(Config.PowerTraining[state.trainingTier + 1].multiplier), false)
+			elseif step.productId == 0 then
+				say("Power Training is coming soon!", false)
+			else
+				MarketplaceService:PromptProductPurchase(player, step.productId)
+			end
+		end)
+		trainingButtons[tier] = b
+	end
+	make("Frame", { Position = UDim2.fromOffset(0, 490), Size = UDim2.fromOffset(10, 10), BackgroundTransparency = 1 }, robuxPage)
+
 	-- UPDATE EVERYTHING FROM THE LATEST STATE ------------------------------------------------
 	local function setButton(b, words, color)
 		b.Text = words
@@ -349,6 +373,21 @@ function ShopUI.Create(gui, h)
 		if not state then
 			return
 		end
+		for _, tnt in ipairs(Config.TNT) do
+			local entry = tntCards[tnt.id]
+			local left = (state.tntStock or {})[tnt.id] or 0
+			local have = (state.tnt or {})[tnt.id] or 0
+			entry.stock.Text = if left > 0 then ("In stock: %d"):format(left) else "Not in stock"
+			entry.stock.TextColor3 = if left > 0 then Color3.fromRGB(150, 255, 170) else Color3.fromRGB(255, 130, 110)
+			entry.owned.Text = if have > 0 then ("You have %d"):format(have) else ""
+			entry.card.BackgroundColor3 = if left > 0 then CARD else Color3.fromRGB(38, 38, 48)
+			if left <= 0 then
+				setButton(entry.button, "Sold out", GREY)
+			else
+				setButton(entry.button, "Buy 💰 " .. fmt(tnt.price), if state.coins >= tnt.price then GREEN else GREY)
+			end
+		end
+
 		for level, entry in pairs(pickCards) do
 			local info = Config.Pickaxes[level]
 			if level == state.pickaxe and not state.robuxPickaxe then
@@ -379,27 +418,25 @@ function ShopUI.Create(gui, h)
 			end
 		end
 
-		for id, entry in pairs(potionCards) do
-			entry.button.BackgroundColor3 = if state.coins >= Config.PotionById[id].price then GREEN else GREY
-		end
-
-		local cost = Config.RebirthCost(state.rebirths)
-		rebirthTitle.Text = ("🔁 Rebirth %d"):format(state.rebirths + 1)
-		rebirthInfo.Text = ("Every sale earns x%s → x%s coins, forever.\n\nResets your coins, pickaxe, backpack and bag.\nKeeps your stats, achievements, titles, potions and the Robux pickaxe.")
-			:format(tostring(Config.MoneyMultiplier(state.rebirths)), tostring(Config.MoneyMultiplier(state.rebirths + 1)))
-		if not rebirthArmed then
-			setButton(rebirthButton, ("Rebirth for 💰 %s"):format(fmt(cost)), if state.coins >= cost then Color3.fromRGB(230, 120, 40) else GREY)
+		for tier, b in pairs(trainingButtons) do
+			local step = Config.PowerTraining[tier]
+			if state.trainingTier >= tier then
+				setButton(b, "✅ Owned", OWNED)
+			elseif tier == state.trainingTier + 1 then
+				setButton(b, ("%d Robux"):format(step.robux), ROBUX_GREEN)
+			else
+				setButton(b, "🔒 Locked", GREY)
+			end
 		end
 	end
 
-	showTab("pickaxes")
+	showTab("tnt")
 
 	return {
 		window = window,
 		ShowTab = showTab,
 		Refresh = function(newState)
 			state = newState
-			potionsReceivedAt = os.clock()
 			refresh()
 		end,
 	}

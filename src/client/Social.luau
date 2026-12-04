@@ -5,7 +5,7 @@
 --      send them a trade request 🤝, and switch YOUR trade requests on or off
 --   🤝 Trade window: pick gems and coins to offer; both press Accept to swap
 --   💬 Feedback window: send ideas or bug reports to the game's owner
---   Chat: rare finds and rebirths are posted in the chat for everyone
+--   Chat: rare finds are posted in the chat for everyone
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -102,7 +102,7 @@ function Social.Init(gui, ui, buttonColumn, getState)
 		viewerTitle.Text = ("👀 %s's stuff"):format(info.name)
 		local rarest = Config.OreById[info.rarest]
 		viewerInfo.Text = table.concat({
-			("⛏️ %s   •   🔁 Rebirths: %d   •   ⬇️ Deepest: %d"):format(info.pickaxe, info.rebirths or 0, info.bestDepth or 0),
+			("⛏️ %s   •   💪 Strength: %s   •   ⬇️ Deepest: %d"):format(info.pickaxe, Config.Short(info.strength or 0), info.bestDepth or 0),
 			("💎 Rarest find: %s"):format(if rarest then rarest.name .. " (" .. rarest.rarity .. ")" else "nothing yet"),
 			("🏷️ Title: %s   •   🤝 Trades: %s"):format(if info.title ~= "" then info.title else "none", if info.tradesOn == false then "off" else "on"),
 		}, "\n")
@@ -141,9 +141,9 @@ function Social.Init(gui, ui, buttonColumn, getState)
 			local row = make("Frame", { Size = UDim2.new(1, 0, 0, 40), BackgroundColor3 = Color3.fromRGB(45, 45, 62), LayoutOrder = i }, playerList)
 			round(row, 8)
 			local stats = other:FindFirstChild("leaderstats")
-			local rebirths = stats and stats:FindFirstChild("Rebirths")
+			local strength = stats and stats:FindFirstChild("Strength")
 			label(row, {
-				Text = other.Name .. (if other == player then " (you)" else "") .. (if rebirths and rebirths.Value > 0 then ("  🔁" .. rebirths.Value) else ""),
+				Text = other.Name .. (if other == player then " (you)" else "") .. (if strength and strength.Value > 0 then ("  💪" .. Config.Short(strength.Value)) else ""),
 				Position = UDim2.fromOffset(10, 6), Size = UDim2.new(1, -220, 0, 28),
 			})
 			local view = button(row, "👀 View", Color3.fromRGB(70, 140, 240), {

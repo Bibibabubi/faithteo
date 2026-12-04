@@ -2,8 +2,9 @@
 -- ============
 -- Builds the pretty world AROUND the mine: grassy hills, trees, flowers,
 -- a pond, a fence, the entrance arch, the market stall, the spawn plaza,
--- the gem farm, the leaderboard boards, a fountain, lanterns, clouds and
--- fireflies. It also runs the day-night cycle.
+-- the gem farm, the leaderboard boards, a fountain, lanterns, clouds,
+-- fireflies and the Training Grounds (20 gym plots, one per player).
+-- It also runs the day-night cycle.
 -- It also adds soft glow and richer colour to the lighting.
 -- (Your sky is left exactly as it is.)
 --
@@ -144,6 +145,9 @@ local function isClear(x, z, margin)
 	end
 	if (Vector3.new(x, 0, z) - POND_POS).Magnitude < 22 + margin then
 		return false -- the pond
+	end
+	if x > -100 - margin and x < 100 + margin and z > 76 - margin and z < 190 + margin then
+		return false -- the Training Grounds and the path to them
 	end
 	return true
 end
@@ -540,6 +544,157 @@ local function buildLeaderboards(parent)
 	return boards
 end
 
+-- TRAINING GROUNDS (north of spawn, behind the leaderboards) ---------------------------
+-- 20 plots in two rows facing each other across an aisle. Each plot has a
+-- Dumbbell, a Bench Press, a Boulder and a Titan Tire, and a sign with its owner.
+local TRAIN_PATH_X = 27
+local TRAIN_ROW_Z = { 128, 166 }
+local TRAIN_AISLE_Z = 147
+
+local function buildEquipment(folder, frame, equipment, plotIndex)
+	local main
+	local metal, plate = Color3.fromRGB(70, 70, 80), Color3.fromRGB(35, 35, 40)
+	if equipment.id == "dumbbell" then
+		main = part(folder, { Name = "DumbbellRack", Size = Vector3.new(3, 1, 1.6), CFrame = frame * CFrame.new(0, 0.5, 0),
+			Color = metal, Material = Enum.Material.Metal })
+		part(folder, { Name = "Bar", Shape = Enum.PartType.Cylinder, Size = Vector3.new(2.4, 0.3, 0.3),
+			CFrame = frame * CFrame.new(0, 1.35, 0), Color = Color3.fromRGB(190, 190, 200), Material = Enum.Material.Metal })
+		for _, dx in ipairs({ -1.05, 1.05 }) do
+			part(folder, { Name = "Weight", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.4, 1.1, 1.1),
+				CFrame = frame * CFrame.new(dx, 1.35, 0), Color = plate, Material = Enum.Material.SmoothPlastic })
+		end
+	elseif equipment.id == "bench" then
+		main = part(folder, { Name = "BenchPad", Size = Vector3.new(1.6, 0.6, 4), CFrame = frame * CFrame.new(0, 1.4, 0),
+			Color = Color3.fromRGB(150, 30, 40), Material = Enum.Material.Fabric })
+		for _, dz in ipairs({ -1.5, 1.5 }) do
+			part(folder, { Name = "Leg", Size = Vector3.new(0.3, 1.1, 0.3), CFrame = frame * CFrame.new(0, 0.55, dz), Color = metal,
+				Material = Enum.Material.Metal })
+		end
+		for _, dx in ipairs({ -2.2, 2.2 }) do
+			part(folder, { Name = "Upright", Size = Vector3.new(0.25, 3, 0.25), CFrame = frame * CFrame.new(dx, 1.5, -1.4), Color = metal,
+				Material = Enum.Material.Metal })
+		end
+		part(folder, { Name = "Barbell", Shape = Enum.PartType.Cylinder, Size = Vector3.new(5.6, 0.25, 0.25),
+			CFrame = frame * CFrame.new(0, 3, -1.4), Color = Color3.fromRGB(190, 190, 200), Material = Enum.Material.Metal })
+		for _, dx in ipairs({ -2.6, 2.6 }) do
+			part(folder, { Name = "Plate", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.35, 1.8, 1.8),
+				CFrame = frame * CFrame.new(dx, 3, -1.4), Color = plate, Material = Enum.Material.SmoothPlastic })
+		end
+	elseif equipment.id == "boulder" then
+		main = part(folder, { Name = "Boulder", Shape = Enum.PartType.Ball, Size = Vector3.new(4, 4, 4), CFrame = frame * CFrame.new(0, 2, 0),
+			Color = Color3.fromRGB(120, 115, 110), Material = Enum.Material.Slate })
+	else
+		main = part(folder, { Name = "TitanTire", Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.8, 5.2, 5.2),
+			CFrame = frame * CFrame.new(0, 2.6, 0) * CFrame.Angles(0, math.rad(90), 0), Color = Color3.fromRGB(28, 28, 30),
+			Material = Enum.Material.SmoothPlastic })
+		part(folder, { Name = "Rim", Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.9, 2.4, 2.4),
+			CFrame = frame * CFrame.new(0, 2.6, 0) * CFrame.Angles(0, math.rad(90), 0), Color = Color3.fromRGB(200, 170, 40),
+			Material = Enum.Material.Metal })
+	end
+	main:SetAttribute("PlotIndex", plotIndex)
+	main:SetAttribute("EquipId", equipment.id)
+
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "LiftPrompt"
+	prompt.ActionText = "Lift 💪"
+	prompt.ObjectText = equipment.name
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 10
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = main
+
+	local tag = Instance.new("BillboardGui")
+	tag.Size = UDim2.fromOffset(150, 40)
+	tag.StudsOffset = Vector3.new(0, 3.2, 0)
+	tag.MaxDistance = 45
+	tag.Parent = main
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundTransparency = 1
+	text.Font = Enum.Font.FredokaOne
+	text.TextScaled = true
+	text.TextColor3 = Color3.new(1, 1, 1)
+	text.TextStrokeTransparency = 0.3
+	text.Text = if equipment.needs > 0 then ("%s\n💪 needs %s"):format(equipment.name, Config.Short(equipment.needs))
+		else equipment.name .. "\n💪 anyone"
+	text.Parent = tag
+	return main
+end
+
+local function buildTrainingGrounds(parent)
+	local folder = Instance.new("Folder")
+	folder.Name = "TrainingGrounds"
+	folder.Parent = parent
+
+	-- Path from spawn, and the floor
+	local pathStart, pathEnd = SPAWN_POS.Z + 6, TRAIN_ROW_Z[1] - 12
+	part(folder, { Name = "PathToTraining", Size = Vector3.new(6, 0.2, pathEnd - pathStart),
+		Position = Vector3.new(TRAIN_PATH_X, 0.1, (pathStart + pathEnd) / 2), Color = Color3.fromRGB(150, 145, 138),
+		Material = Enum.Material.Cobblestone })
+	part(folder, { Name = "GymFloor", Size = Vector3.new(186, 0.2, 64),
+		Position = Vector3.new(0, 0.1, TRAIN_AISLE_Z), Color = Color3.fromRGB(95, 95, 105), Material = Enum.Material.Concrete })
+
+	-- Entrance arch
+	for _, dx in ipairs({ -4.5, 4.5 }) do
+		part(folder, { Name = "ArchPost", Size = Vector3.new(1.2, 12, 1.2), Position = Vector3.new(TRAIN_PATH_X + dx, 6, pathEnd),
+			Color = DARK_WOOD, Material = Enum.Material.Wood })
+	end
+	local archSign = part(folder, { Name = "ArchSign", Size = Vector3.new(12, 3, 0.6), Position = Vector3.new(TRAIN_PATH_X, 11, pathEnd),
+		Color = Color3.fromRGB(200, 60, 60), Material = Enum.Material.SmoothPlastic })
+	addText(archSign, Enum.NormalId.Front, "💪 TRAINING GROUNDS", Color3.new(1, 1, 1))
+	addText(archSign, Enum.NormalId.Back, "💪 TRAINING GROUNDS", Color3.new(1, 1, 1))
+
+	local plots = {}
+	for i = 1, Config.TRAINING_PLOTS do
+		local row = if i <= Config.TRAINING_PLOTS / 2 then 1 else 2
+		local col = (i - 1) % (Config.TRAINING_PLOTS / 2)
+		local centre = Vector3.new(-81 + col * 18, 0, TRAIN_ROW_Z[row])
+		local towardAisle = if row == 1 then Vector3.zAxis else -Vector3.zAxis
+		local frame = CFrame.lookAt(centre, centre + towardAisle) -- the plot's front (-Z) faces the aisle
+
+		local plotFolder = Instance.new("Folder")
+		plotFolder.Name = "Plot" .. i
+		plotFolder.Parent = folder
+		part(plotFolder, { Name = "Mat", Size = Vector3.new(15, 0.3, 18), CFrame = frame * CFrame.new(0, 0.25, 0),
+			Color = Color3.fromHSV((i / Config.TRAINING_PLOTS) % 1, 0.45, 0.6), Material = Enum.Material.Fabric })
+		part(plotFolder, { Name = "SignPost", Size = Vector3.new(0.6, 8, 0.6), CFrame = frame * CFrame.new(0, 4, 8.6),
+			Color = DARK_WOOD, Material = Enum.Material.Wood })
+		local board = part(plotFolder, { Name = "Sign", Size = Vector3.new(11, 3.4, 0.4), CFrame = frame * CFrame.new(0, 8.4, 8.4),
+			Color = Color3.fromRGB(30, 30, 45), Material = Enum.Material.SmoothPlastic })
+		local gui = Instance.new("SurfaceGui")
+		gui.Face = Enum.NormalId.Front
+		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		gui.PixelsPerStud = 40
+		gui.Parent = board
+		local signText = Instance.new("TextLabel")
+		signText.Size = UDim2.fromScale(1, 1)
+		signText.BackgroundTransparency = 1
+		signText.TextScaled = true
+		signText.Font = Enum.Font.FredokaOne
+		signText.TextColor3 = Color3.fromRGB(255, 220, 120)
+		signText.Text = ("Plot %d\nFree"):format(i)
+		signText.Parent = gui
+
+		local spots = {
+			dumbbell = CFrame.new(-4, 0.4, -2.5),
+			bench = CFrame.new(4, 0.4, -2.5),
+			boulder = CFrame.new(-4, 0.4, 4.5),
+			tire = CFrame.new(4, 0.4, 4.5),
+		}
+		local equipmentParts = {}
+		for _, equipment in ipairs(Config.Training) do
+			equipmentParts[equipment.id] = buildEquipment(plotFolder, frame * spots[equipment.id], equipment, i)
+		end
+		plots[i] = {
+			index = i,
+			sign = signText,
+			spawn = frame * CFrame.new(0, 3.5, -7.5) * CFrame.Angles(0, math.rad(180), 0), -- standing at the front, facing in
+			equipment = equipmentParts,
+		}
+	end
+	return plots
+end
+
 -- FOUNTAIN (beside the plaza, near the mine entrance) --------------------------------
 local FOUNTAIN_POS = Vector3.new(-14, 0, HALF_Z + 12)
 
@@ -747,6 +902,7 @@ function WorldBuilder.Build(parent)
 	buildFenceAndArch(parent)
 	local farmPlots = buildFarm(parent)
 	local boards = buildLeaderboards(parent)
+	local trainingPlots = buildTrainingGrounds(parent)
 	buildFountain(parent)
 	local lanterns = buildLanterns(parent)
 	buildClouds(parent)
@@ -783,6 +939,7 @@ function WorldBuilder.Build(parent)
 		sellPad = sellPad,
 		farmPlots = farmPlots,
 		boards = boards,
+		trainingPlots = trainingPlots,
 	}
 end
 

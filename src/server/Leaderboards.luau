@@ -121,7 +121,7 @@ local function showEntries(kind, rows, entries)
 		end
 		local valueText
 		if kind == "Coins" then
-			valueText = formatNumber(entry.value) .. " 💰"
+			valueText = Config.Short(entry.value) .. " 💰"
 		elseif kind == "Depth" then
 			valueText = "depth " .. entry.value
 		else

@@ -16,6 +16,7 @@ local OwnerMenu = require(script.Parent:WaitForChild("OwnerMenu"))
 local Social = require(script.Parent:WaitForChild("Social"))
 local Effects = require(script.Parent:WaitForChild("Effects"))
 local ShopUI = require(script.Parent:WaitForChild("ShopUI"))
+local TrainingUI = require(script.Parent:WaitForChild("TrainingUI"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local MineBlock = Remotes:WaitForChild("MineBlock")
 local Notify = Remotes:WaitForChild("Notify")
@@ -29,6 +30,8 @@ local Announce = Remotes:WaitForChild("Announce")
 local AchievementUnlocked = Remotes:WaitForChild("AchievementUnlocked")
 local EquipTitle = Remotes:WaitForChild("EquipTitle")
 local EventState = Remotes:WaitForChild("EventState")
+local GoTo = Remotes:WaitForChild("GoTo")
+local UseTNT = Remotes:WaitForChild("UseTNT")
 
 local player = Players.LocalPlayer
 local mouse = player:GetMouse()
@@ -38,7 +41,11 @@ local state = {
 	coins = 0,
 	pickaxe = 1,
 	backpack = 1,
-	rebirths = 0,
+	strength = 0,
+	trainingTier = 0,
+	tnt = {},
+	tntStock = {},
+	tntRestockAt = 0,
 	tradesOn = true,
 	inventory = {},
 	used = 0,
@@ -53,15 +60,10 @@ local state = {
 	title = "",
 	rarest = "",
 	robuxPickaxe = false,
-	potionsLeft = {},
 }
 
--- 1234567 -> "1,234,567"
-local function formatNumber(n)
-	local s = tostring(math.floor(n))
-	local formatted = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
-	return (formatted:gsub("^,", ""))
-end
+-- 1234567 -> "1.2M" (K thousands, M millions, B billions, T trillions...)
+local formatNumber = Config.Short
 
 -- UI HELPERS --------------------------------------------------------------
 local FONT = Enum.Font.FredokaOne
@@ -143,10 +145,10 @@ make("UIPadding", {
 }, panel)
 make("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, panel)
 
-local coinsLabel = label(panel, { Size = UDim2.new(1, 0, 0, 30), LayoutOrder = 1, TextColor3 = Color3.fromRGB(255, 215, 70) })
+
 local bagLabel = label(panel, { Size = UDim2.new(1, 0, 0, 24), LayoutOrder = 2 })
 local pickLabel = label(panel, { Size = UDim2.new(1, 0, 0, 22), LayoutOrder = 3 })
-local depthLabel = label(panel, { Size = UDim2.new(1, 0, 0, 22), LayoutOrder = 4 })
+
 local itemsLabel = label(panel, {
 	Size = UDim2.new(1, 0, 0, 0),
 	AutomaticSize = Enum.AutomaticSize.Y,
@@ -166,10 +168,52 @@ local buttonColumn = make("Frame", {
 	BackgroundTransparency = 1,
 }, gui)
 make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, buttonColumn)
-local shopButton = button(buttonColumn, "🛒 Shop", Color3.fromRGB(245, 170, 40), { Size = UDim2.fromOffset(130, 44), LayoutOrder = 1 })
+
 local robuxButton = button(buttonColumn, "💎 Robux Shop", Color3.fromRGB(0, 170, 110), { Size = UDim2.fromOffset(130, 44), LayoutOrder = 1 })
 local statsButton = button(buttonColumn, "📊 Stats", Color3.fromRGB(150, 90, 230), { Size = UDim2.fromOffset(130, 44), LayoutOrder = 2 })
 local surfaceButton = button(buttonColumn, "⬆️ Surface", Color3.fromRGB(70, 140, 240), { Size = UDim2.fromOffset(130, 44), LayoutOrder = 5 })
+
+-- Money (bottom-left), with your strength just above it
+local moneyPanel = make("Frame", {
+	AnchorPoint = Vector2.new(0, 1),
+	Position = UDim2.new(0, 12, 1, -12),
+	Size = UDim2.fromOffset(230, 86),
+	BackgroundColor3 = PANEL_COLOR,
+	BackgroundTransparency = 0.2,
+}, gui)
+round(moneyPanel)
+local strengthLabel = label(moneyPanel, { Position = UDim2.fromOffset(12, 6), Size = UDim2.new(1, -24, 0, 30),
+	TextColor3 = Color3.fromRGB(255, 160, 90) })
+local coinsLabel = label(moneyPanel, { Position = UDim2.fromOffset(12, 42), Size = UDim2.new(1, -24, 0, 38),
+	TextColor3 = Color3.fromRGB(255, 215, 70) })
+
+-- Top of the screen: Sell / Shop / Plot buttons in the middle, depth on the right
+local topBar = make("ScreenGui", { Name = "TopBarUI", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 2 },
+	player:WaitForChild("PlayerGui"))
+local topButtons = make("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0, 6),
+	Size = UDim2.fromOffset(390, 44),
+	BackgroundTransparency = 1,
+}, topBar)
+make("UIListLayout", {
+	FillDirection = Enum.FillDirection.Horizontal,
+	HorizontalAlignment = Enum.HorizontalAlignment.Center,
+	Padding = UDim.new(0, 10),
+	SortOrder = Enum.SortOrder.LayoutOrder,
+}, topButtons)
+local sellButton = button(topButtons, "💰 Sell", Color3.fromRGB(60, 190, 100), { Size = UDim2.fromOffset(120, 44), LayoutOrder = 1 })
+local shopButton = button(topButtons, "🛒 Shop", Color3.fromRGB(245, 170, 40), { Size = UDim2.fromOffset(120, 44), LayoutOrder = 2 })
+local plotButton = button(topButtons, "🏠 Plot", Color3.fromRGB(230, 90, 60), { Size = UDim2.fromOffset(120, 44), LayoutOrder = 3 })
+local depthLabel = label(topBar, {
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -16, 0, 10),
+	Size = UDim2.fromOffset(260, 34),
+	Text = "⬇️ Depth 0",
+	TextXAlignment = Enum.TextXAlignment.Right,
+	TextStrokeTransparency = 0.3,
+	TextColor3 = Color3.fromRGB(150, 210, 255),
+})
 
 -- Pop-up messages (top-centre)
 local toast = label(gui, {
@@ -206,8 +250,8 @@ local banner = label(gui, {
 	ZIndex = 5,
 })
 
--- Shop window (centre, hidden until opened): pickaxes, backpacks, potions,
--- rebirth and the Robux shop. It lives in ShopUI.
+-- Shop window (centre, hidden until opened): TNT, pickaxes, bags and the
+-- Robux shop. It lives in ShopUI.
 local shopUI = ShopUI.Create(gui, {
 	make = make,
 	button = button,
@@ -318,7 +362,7 @@ local STAT_WORDS = {
 	bestDepth = "Reach depth %s",
 	totalEarned = "Earn %s coins from selling",
 	harvests = "Harvest %s times on the farm",
-	rebirths = "Rebirth %s times",
+	strength = "Reach %s strength",
 	mutations = "Find %s mutated ores",
 }
 local function describe(achievement)
@@ -358,7 +402,8 @@ local function refreshStats()
 		("Deepest dig: %d"):format(state.bestDepth),
 		("Rarest find: %s"):format(if rarest then rarest.name .. " (" .. rarest.rarity .. ")" else "nothing yet"),
 		("Farm harvests: %d"):format(state.harvests),
-		("Rebirths: %d (money x%s)"):format(state.rebirths, tostring(Config.MoneyMultiplier(state.rebirths))),
+		("Strength: %s (digs x%.1f)"):format(formatNumber(state.strength), Config.DigMultiplier(state.strength)),
+		("Power Training: %dx"):format(Config.TrainingMultiplier(state.trainingTier)),
 		("Mutated finds: %s"):format(formatNumber(state.mutations or 0)),
 		("Title: %s"):format(if state.title ~= "" then state.title else "none"),
 	}, "\n")
@@ -443,13 +488,13 @@ local shownCoins = nil
 local coinTween = nil
 local coinValue = Instance.new("NumberValue")
 coinValue.Changed:Connect(function(value)
-	coinsLabel.Text = ("💰 %s coins"):format(formatNumber(value))
+	coinsLabel.Text = "💰 " .. formatNumber(value)
 end)
 local function animateCoins(target)
 	if shownCoins == nil then
 		shownCoins = target
 		coinValue.Value = target
-		coinsLabel.Text = ("💰 %s coins"):format(formatNumber(target))
+		coinsLabel.Text = "💰 " .. formatNumber(target)
 		return
 	end
 	if target == shownCoins then
@@ -465,18 +510,23 @@ local function animateCoins(target)
 	if gained > 0 then
 		local plus = label(gui, {
 			Text = "+" .. formatNumber(gained),
-			Position = UDim2.fromOffset(262, 16),
+			Position = UDim2.new(0, 252, 1, -60),
 			Size = UDim2.fromOffset(200, 28),
 			TextColor3 = Color3.fromRGB(255, 220, 90),
 			TextStrokeTransparency = 0.2,
 		})
-		TweenService:Create(plus, TweenInfo.new(1.2), { Position = UDim2.fromOffset(262, -10), TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+		TweenService:Create(plus, TweenInfo.new(1.2), { Position = UDim2.new(0, 252, 1, -100), TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
 		Debris:AddItem(plus, 1.3)
 	end
 end
 
+local function refreshStrength()
+	strengthLabel.Text = ("💪 %s  (digs x%.1f)"):format(formatNumber(state.strength or 0), Config.DigMultiplier(state.strength))
+end
+
 local function refreshPanel()
 	animateCoins(state.coins)
+	refreshStrength()
 	bagLabel.Text = ("🎒 %d / %d"):format(state.used, state.capacity)
 	bagLabel.TextColor3 = if state.used >= state.capacity then Color3.fromRGB(255, 120, 90) else Color3.new(1, 1, 1)
 	pickLabel.Text = "⛏️ " .. Config.PickaxeFor(state).name
@@ -491,9 +541,6 @@ local function refreshPanel()
 		end
 	end
 	itemsLabel.Text = if #parts > 0 then table.concat(parts, "  •  ") else "Backpack is empty"
-	if state.rebirths > 0 then
-		itemsLabel.Text ..= ("\n🔁 Rebirth %d: selling at x%s coins"):format(state.rebirths, tostring(Config.MoneyMultiplier(state.rebirths)))
-	end
 	refreshShop()
 	refreshStats()
 end
@@ -535,6 +582,12 @@ shopButton.Activated:Connect(function()
 	shop.Visible = not shop.Visible
 	statsWindow.Visible = false
 end)
+sellButton.Activated:Connect(function()
+	GoTo:FireServer("sell")
+end)
+plotButton.Activated:Connect(function()
+	GoTo:FireServer("plot")
+end)
 robuxButton.Activated:Connect(function()
 	shop.Visible = true
 	shopUI.ShowTab("robux")
@@ -570,6 +623,20 @@ OwnerMenu.Init(gui, ui)
 
 -- Clouds, butterflies, the headlamp and the mine zones
 Effects.Init({ showBanner = showBanner })
+
+-- The LIFT button at your plot's training equipment
+TrainingUI.Init(gui, {
+	button = button,
+	label = label,
+	getState = function()
+		return state
+	end,
+	onStrength = function(strength)
+		state.strength = strength
+		refreshStrength()
+	end,
+	toast = showToast,
+})
 
 -- Every window gets a soft shine, and pops open with a little bounce
 local function decorate(frame)
@@ -771,6 +838,16 @@ local function startMining(tool, baseGrip)
 end
 
 local function hookTool(tool)
+	-- TNT: click a spot to throw it there
+	if tool:IsA("Tool") and tool:GetAttribute("TntId") and not hookedTools[tool] then
+		hookedTools[tool] = true
+		tool.Activated:Connect(function()
+			if not Cutscene.IsPlaying() then
+				UseTNT:FireServer(tool:GetAttribute("TntId"), mouse.Hit.Position)
+			end
+		end)
+		return
+	end
 	if not tool:IsA("Tool") or tool.Name ~= "Pickaxe" or hookedTools[tool] then
 		return
 	end
@@ -811,7 +888,7 @@ RunService.RenderStepped:Connect(function()
 	local root = getRoot()
 	if root then
 		local depth = math.max(0, math.floor((3 - root.Position.Y) / Config.BLOCK_SIZE + 0.5))
-		depthLabel.Text = ("⬇️ Depth %d   (best %d)"):format(depth, state.bestDepth)
+		depthLabel.Text = ("⬇️ Depth %d  (best %d)"):format(depth, state.bestDepth)
 	end
 end)
 

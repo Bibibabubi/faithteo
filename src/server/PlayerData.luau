@@ -36,7 +36,9 @@ local function newData()
 		totalMined = 0,
 		totalEarned = 0, -- every coin ever earned from selling
 		harvests = 0, -- how many times you've harvested on the farm
-		rebirths = 0, -- each rebirth makes every sale worth 0.5x more
+		strength = 0, -- from training on your plot; makes you dig harder
+		trainingTier = 0, -- Power Training bought with Robux (0 = none, 1 = 2x ... 5 = 10x)
+		tnt = {}, -- TNT you own, e.g. { Common = 3, Rare = 1 }
 		tradesOn = true, -- can other players send you trade requests?
 		mutations = 0, -- how many mutated ores you've found
 		inventory = {}, -- e.g. { Coal = 3, Gold = 1 }
@@ -45,7 +47,7 @@ local function newData()
 		title = "", -- the title you're wearing above your head
 		rarest = "", -- id of the rarest ore you've ever found
 		robuxPickaxe = false, -- owns the Robux pickaxe Game Pass
-		potions = {}, -- when each potion runs out (os.time), e.g. { speed = 1765432100 }
+
 		receipts = {}, -- recent Robux purchase IDs, so a purchase is never given twice
 	}
 end
@@ -90,7 +92,9 @@ function PlayerData.Load(player)
 	end
 	data.pickaxe = math.clamp(data.pickaxe, 1, #Config.Pickaxes)
 	data.backpack = math.clamp(data.backpack, 1, #Config.Backpacks)
-	data.multiplier = nil -- the old coin multiplier upgrade was replaced by rebirths
+	data.multiplier = nil -- the old coin multiplier upgrade
+	data.rebirths = nil -- rebirth was removed: everyone sells at x1 now
+	data.potions = nil -- potions were removed
 
 	-- The player might have left while we were loading.
 	if player.Parent == nil then

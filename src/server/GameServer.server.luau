@@ -9,6 +9,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MarketplaceService = game:GetService("MarketplaceService")
+local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local GemShapes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GemShapes"))
@@ -18,6 +19,7 @@ local Farm = require(script.Parent:WaitForChild("Farm"))
 local Leaderboards = require(script.Parent:WaitForChild("Leaderboards"))
 local Admin = require(script.Parent:WaitForChild("Admin"))
 local Trading = require(script.Parent:WaitForChild("Trading"))
+local Training = require(script.Parent:WaitForChild("Training"))
 
 -- REMOTES: the "phone lines" between players' devices and the server -----
 local remotes = Instance.new("Folder")
@@ -48,6 +50,9 @@ local SetTradesOn = newRemote("RemoteEvent", "SetTradesOn") -- client: "turn my 
 local SendFeedback = newRemote("RemoteFunction", "SendFeedback") -- client: "here's my feedback"
 local EventState = newRemote("RemoteEvent", "EventState") -- server: "these events are running"
 local EventFx = newRemote("RemoteEvent", "EventFx") -- server: "show coin rain / fireworks"
+local Train = newRemote("RemoteFunction", "Train") -- client: "lift this equipment on my plot"
+local UseTNT = newRemote("RemoteEvent", "UseTNT") -- client: "throw this TNT at this spot"
+local GoTo = newRemote("RemoteEvent", "GoTo") -- client: "take me to the sell pad / my plot"
 local tradeRemotes = {}
 for _, name in ipairs({ "TradeRequest", "TradeInvite", "TradeRespond", "TradeUpdate", "TradeSetOffer", "TradeAccept", "TradeCancel" }) do
 	tradeRemotes[name] = newRemote("RemoteEvent", name)
@@ -69,9 +74,6 @@ local function capacityOf(data)
 	return Config.Backpacks[data.backpack].capacity
 end
 
-local function multiplierOf(data)
-	return Config.MoneyMultiplier(data.rebirths)
-end
 
 -- Posts a message in everyone's chat, e.g. "asvgcxz found a Dragon Eye!"
 local function announceInChat(text, color)
@@ -103,9 +105,22 @@ local function boostOn(id)
 	return now() < (events.boosts[id] or 0)
 end
 
--- Is this player's potion still working? (Potions are saved, so they use os.time.)
-local function potionOn(data, id)
-	return (data.potions[id] or 0) > os.time()
+-- TNT shop stock: which TNT each player may still buy before the next restock
+local tntStock = {} -- TNT id -> how many each player may buy this round
+local tntBought = {} -- player -> { TNT id -> bought this round }
+local tntRestockAt = 0
+
+local function tntLeft(player, id)
+	local bought = if tntBought[player] then (tntBought[player][id] or 0) else 0
+	return math.max(0, (tntStock[id] or 0) - bought)
+end
+
+local function tntStockFor(player)
+	local left = {}
+	for _, tnt in ipairs(Config.TNT) do
+		left[tnt.id] = tntLeft(player, tnt.id)
+	end
+	return left
 end
 
 local function mutationEventOn()
@@ -155,7 +170,7 @@ local function rollSize(ore, forcedSize)
 	return Config.SizeById.Medium
 end
 
-local function rollMutation(forcedMutation, potion)
+local function rollMutation(forcedMutation)
 	if forcedMutation == "None" then
 		return nil
 	end
@@ -163,7 +178,7 @@ local function rollMutation(forcedMutation, potion)
 		return Config.MutationById[forcedMutation]
 	end
 	local eventOn = mutationEventOn()
-	local boost = (if eventOn then Config.MUTATION_EVENT_BOOST else 1) * (if potion then 5 else 1)
+	local boost = if eventOn then Config.MUTATION_EVENT_BOOST else 1
 	for i = #Config.Mutations, 1, -1 do -- rarest first
 		local mutation = Config.Mutations[i]
 		local chance = mutation.chance * boost + (if eventOn then mutation.eventChance or 0 else 0)
@@ -196,17 +211,13 @@ local function pushState(player)
 		coins = data.coins,
 		pickaxe = data.pickaxe,
 		robuxPickaxe = data.robuxPickaxe,
-		potionsLeft = (function()
-			local left = {}
-			for id, endsAt in pairs(data.potions) do
-				if endsAt > os.time() then
-					left[id] = endsAt - os.time()
-				end
-			end
-			return left
-		end)(),
 		backpack = data.backpack,
-		rebirths = data.rebirths,
+		strength = data.strength,
+		trainingTier = data.trainingTier,
+		plot = player:GetAttribute("Plot"),
+		tnt = data.tnt,
+		tntStock = tntStockFor(player),
+		tntRestockAt = tntRestockAt,
 		tradesOn = data.tradesOn,
 		inventory = data.inventory,
 		used = countItems(data.inventory),
@@ -229,7 +240,7 @@ local function pushState(player)
 		leaderstats["Best Depth"].Value = data.bestDepth
 		local rarest = Config.OreById[data.rarest]
 		leaderstats.Rarest.Value = if rarest then rarest.name else "-"
-		leaderstats.Rebirths.Value = data.rebirths
+		leaderstats.Strength.Value = data.strength
 	end
 end
 
@@ -569,6 +580,71 @@ end
 local lastSwing = {}
 local lastFullWarning = {}
 
+-- Breaks (or chips) a block for a player and gives them what was inside.
+-- Used by the pickaxe and by TNT. quiet = skip the crumbs (TNT does its own boom).
+-- Returns: broken, ore
+local function collectBlock(player, data, part, power, quiet)
+	local blockPosition = part.Position
+	local blockColor = part.Color
+	local depth = part:GetAttribute("GridY")
+	local forcedSize, forcedMutation = part:GetAttribute("ForceSize"), part:GetAttribute("ForceMutation")
+	local broken, ore = MineGenerator.Damage(part, power)
+	if not broken then
+		return false, ore
+	end
+
+	-- Ores and gems get a random size and maybe a mutation. Bigger and
+	-- mutated finds pay bonus coins straight away.
+	local size, mutation = Config.SizeById.Medium, nil
+	local findInfo = nil
+	if ore.style then
+		size = rollSize(ore, forcedSize)
+		mutation = rollMutation(forcedMutation)
+		local bonus = math.floor(ore.value * (size.multiplier * (if mutation then mutation.multiplier else 1) - 1))
+		if bonus > 0 then
+			data.coins += bonus
+			data.totalEarned += bonus
+		end
+		if mutation then
+			data.mutations += 1
+		end
+		if size.multiplier > 1 or mutation then
+			findInfo = { name = describeFind(ore, size, mutation), bonus = bonus, size = size.id, mutation = mutation and mutation.id }
+		end
+	end
+
+	-- Crumbs fly out in the ore's colour (or the rock's colour for plain rock)
+	if not quiet or findInfo then
+		BlockBroken:FireClient(player, blockPosition, if ore.style then ore.color else blockColor, findInfo)
+	end
+
+	data.inventory[ore.id] = (data.inventory[ore.id] or 0) + 1
+	data.totalMined += 1
+	recordFind(data, ore, 1)
+
+	if depth and depth > data.bestDepth then
+		data.bestDepth = depth
+		if depth % 10 == 0 then
+			Notify:FireClient(player, ("⬇️ New record: depth %d!"):format(depth), Color3.fromRGB(120, 200, 255))
+		end
+	end
+
+	if ore.cutscene then
+		RareFind:FireClient(player, ore.id, blockPosition, size.id, mutation and mutation.id)
+	end
+	-- Secret and rarer finds get a big banner for everyone in the server
+	if Config.RarityRank[ore.rarity] >= Config.RarityRank.Secret then
+		Announce:FireAllClients(player.Name, ore.id)
+	end
+	-- Legendary and rarer finds are posted in the chat
+	if Config.RarityRank[ore.rarity] >= Config.RarityRank[Config.CHAT_ANNOUNCE_RARITY] then
+		announceInChat(("💎 %s found a %s! (%s)"):format(player.Name, describeFind(ore, size, mutation), ore.rarity), Config.RarityById[ore.rarity].color)
+	elseif mutation and mutation.multiplier >= 5 then
+		announceInChat(("🧬 %s found a %s!"):format(player.Name, describeFind(ore, size, mutation)), mutation.color)
+	end
+	return true, ore
+end
+
 MineBlock.OnServerEvent:Connect(function(player, part)
 	-- Check everything: never trust what a device sends us.
 	if not MineGenerator.IsMineBlock(part) then
@@ -603,63 +679,12 @@ MineBlock.OnServerEvent:Connect(function(player, part)
 		return
 	end
 
-	local blockPosition = part.Position
-	local blockColor = part.Color
-	local depth = part:GetAttribute("GridY")
-	local forcedSize, forcedMutation = part:GetAttribute("ForceSize"), part:GetAttribute("ForceMutation")
-	local broken, ore = MineGenerator.Damage(part, if boostOn("onehit") then 1e9 else pickaxe.power * (if potionOn(data, "power") then 2 else 1))
+	-- Strength from training multiplies the pickaxe's power
+	local power = if boostOn("onehit") then 1e9 else pickaxe.power * Config.DigMultiplier(data.strength)
+	local broken, ore = collectBlock(player, data, part, power, false)
 	if not broken then
 		return
 	end
-
-	-- Ores and gems get a random size and maybe a mutation. Bigger and
-	-- mutated finds pay bonus coins straight away.
-	local size, mutation = Config.SizeById.Medium, nil
-	local findInfo = nil
-	if ore.style then
-		size = rollSize(ore, forcedSize)
-		mutation = rollMutation(forcedMutation, potionOn(data, "mutation"))
-		local bonus = math.floor(ore.value * (size.multiplier * (if mutation then mutation.multiplier else 1) - 1) * multiplierOf(data))
-		if bonus > 0 then
-			data.coins += bonus
-			data.totalEarned += bonus
-		end
-		if mutation then
-			data.mutations += 1
-		end
-		if size.multiplier > 1 or mutation then
-			findInfo = { name = describeFind(ore, size, mutation), bonus = bonus, size = size.id, mutation = mutation and mutation.id }
-		end
-	end
-
-	-- Crumbs fly out in the ore's colour (or the rock's colour for plain rock)
-	BlockBroken:FireClient(player, blockPosition, if ore.style then ore.color else blockColor, findInfo)
-
-	data.inventory[ore.id] = (data.inventory[ore.id] or 0) + 1
-	data.totalMined += 1
-	recordFind(data, ore, 1)
-
-	if depth and depth > data.bestDepth then
-		data.bestDepth = depth
-		if depth % 10 == 0 then
-			Notify:FireClient(player, ("⬇️ New record: depth %d!"):format(depth), Color3.fromRGB(120, 200, 255))
-		end
-	end
-
-	if ore.cutscene then
-		RareFind:FireClient(player, ore.id, blockPosition, size.id, mutation and mutation.id)
-	end
-	-- Secret and rarer finds get a big banner for everyone in the server
-	if Config.RarityRank[ore.rarity] >= Config.RarityRank.Secret then
-		Announce:FireAllClients(player.Name, ore.id)
-	end
-	-- Legendary and rarer finds are posted in the chat
-	if Config.RarityRank[ore.rarity] >= Config.RarityRank[Config.CHAT_ANNOUNCE_RARITY] then
-		announceInChat(("💎 %s found a %s! (%s)"):format(player.Name, describeFind(ore, size, mutation), ore.rarity), Config.RarityById[ore.rarity].color)
-	elseif mutation and mutation.multiplier >= 5 then
-		announceInChat(("🧬 %s found a %s!"):format(player.Name, describeFind(ore, size, mutation)), mutation.color)
-	end
-
 	if ore.hotbar then
 		syncHotbar(player)
 	end
@@ -692,12 +717,8 @@ local function sellAll(player)
 			total += ore.value * count
 		end
 	end
-	total *= multiplierOf(data)
 	if boostOn("golden") then
 		total *= 3 -- Golden Hour!
-	end
-	if potionOn(data, "coins") then
-		total *= 2 -- Coin Potion
 	end
 
 	if total == 0 then
@@ -734,30 +755,224 @@ world.sellPad.Touched:Connect(function(hit)
 	end)
 end)
 
--- REBIRTH ------------------------------------------------------------------
--- Costs coins, resets coins/pickaxe/backpack/bag, and makes every sale worth more.
-local function rebirth(player, data)
-	local cost = Config.RebirthCost(data.rebirths)
-	if data.coins < cost then
-		return false, ("You need %d more coins to rebirth."):format(cost - data.coins)
+-- TNT ---------------------------------------------------------------------------
+-- A stick of TNT for your hotbar. Click a spot in the mine to throw it.
+local function makeTntTool(tnt)
+	local tool = Instance.new("Tool")
+	tool:SetAttribute("TntId", tnt.id)
+	tool.ToolTip = tnt.name .. ": click a spot in the mine to throw it"
+	tool.CanBeDropped = false
+	local handle = Instance.new("Part")
+	handle.Name = "Handle"
+	handle.Size = Vector3.new(0.9, 1.6, 0.9)
+	handle.Color = Color3.fromRGB(200, 40, 40)
+	handle.Material = Enum.Material.SmoothPlastic
+	handle.CanCollide = false
+	handle.Massless = true
+	handle.Parent = tool
+	local band = Instance.new("Part")
+	band.Name = "Band"
+	band.Size = Vector3.new(0.95, 0.35, 0.95)
+	band.Color = tnt.color
+	band.Material = Enum.Material.Neon
+	band.CanCollide = false
+	band.Massless = true
+	band.CFrame = handle.CFrame
+	band.Parent = tool
+	local fuse = Instance.new("Part")
+	fuse.Name = "Fuse"
+	fuse.Size = Vector3.new(0.12, 0.5, 0.12)
+	fuse.Color = Color3.fromRGB(30, 30, 30)
+	fuse.CanCollide = false
+	fuse.Massless = true
+	fuse.CFrame = handle.CFrame * CFrame.new(0, 1.05, 0)
+	fuse.Parent = tool
+	for _, piece in ipairs({ band, fuse }) do
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = handle
+		weld.Part1 = piece
+		weld.Parent = piece
 	end
-	if Trading.IsTrading(player) then
-		return false, "Finish your trade first."
-	end
-	data.rebirths += 1
-	data.coins = 0
-	data.pickaxe = 1
-	data.backpack = 1
-	data.inventory = {}
-	givePickaxe(player)
-	syncHotbar(player)
-	teleportToSurface(player)
-	checkAchievements(player)
-	pushState(player)
-	announceInChat(("🔁 %s rebirthed! Rebirth %d: money is now x%s"):format(player.Name, data.rebirths,
-		tostring(Config.MoneyMultiplier(data.rebirths))), Color3.fromRGB(255, 200, 90))
-	return true, ("🔁 Rebirth %d! Every sale now earns x%s coins."):format(data.rebirths, tostring(Config.MoneyMultiplier(data.rebirths)))
+	return tool
 end
+
+-- Keeps one TNT tool per kind you own in your hotbar, named with how many.
+local function syncTntTools(player)
+	local data = PlayerData.Get(player)
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if not data or not backpack then
+		return
+	end
+	local existing = {}
+	for _, container in ipairs({ backpack, player.Character }) do
+		if container then
+			for _, child in ipairs(container:GetChildren()) do
+				local id = child:IsA("Tool") and child:GetAttribute("TntId")
+				if id then
+					existing[id] = child
+				end
+			end
+		end
+	end
+	for _, tnt in ipairs(Config.TNT) do
+		local count = data.tnt[tnt.id] or 0
+		local tool = existing[tnt.id]
+		if count > 0 then
+			if not tool then
+				tool = makeTntTool(tnt)
+				tool.Parent = backpack
+			end
+			tool.Name = ("💣 %s x%d"):format(tnt.name, count)
+		elseif tool then
+			tool:Destroy()
+		end
+	end
+end
+
+local function pushStateToAll()
+	for _, player in ipairs(Players:GetPlayers()) do
+		pushState(player)
+	end
+end
+
+-- Replaces the stock. Everyone can buy the new stock again.
+local function setTntStock(newStock)
+	table.clear(tntStock)
+	for id, amount in pairs(newStock) do
+		tntStock[id] = amount
+	end
+	table.clear(tntBought)
+	pushStateToAll()
+end
+
+local function rollTntStock()
+	local stock = {}
+	for _, tnt in ipairs(Config.TNT) do
+		if math.random() < tnt.chance then
+			stock[tnt.id] = math.random(tnt.stock[1], tnt.stock[2])
+		end
+	end
+	return stock
+end
+
+local function announceTntStock()
+	local best = nil
+	for _, tnt in ipairs(Config.TNT) do
+		if (tntStock[tnt.id] or 0) > 0 then
+			best = tnt
+		end
+	end
+	Notify:FireAllClients("💣 The TNT shop has restocked!", Color3.fromRGB(255, 140, 60))
+	if best and Config.RarityRank[best.id] and Config.RarityRank[best.id] >= Config.RarityRank.Legendary then
+		announceInChat(("💣 %s is in stock in the TNT shop!"):format(best.name), best.color)
+	end
+end
+
+-- Restock every 5 minutes
+task.spawn(function()
+	while true do
+		tntRestockAt = now() + Config.TNT_RESTOCK_SECONDS
+		setTntStock(rollTntStock())
+		announceTntStock()
+		task.wait(Config.TNT_RESTOCK_SECONDS)
+	end
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	tntBought[player] = nil
+end)
+
+-- Throwing TNT: it flies to the spot, fizzes, then blows up every block around it.
+local lastTnt = {}
+UseTNT.OnServerEvent:Connect(function(player, tntId, target)
+	local data = PlayerData.Get(player)
+	local tnt = Config.TntById[tntId]
+	if not data or not tnt or typeof(target) ~= "Vector3" or (data.tnt[tnt.id] or 0) < 1 then
+		return
+	end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return
+	end
+	if (root.Position - target).Magnitude > 70 then
+		Notify:FireClient(player, "💣 Too far away! Throw it somewhere closer.", Color3.fromRGB(255, 170, 60))
+		return
+	end
+	local clock = os.clock()
+	if lastTnt[player] and clock - lastTnt[player] < 1 then
+		return
+	end
+	lastTnt[player] = clock
+
+	data.tnt[tnt.id] -= 1
+	if data.tnt[tnt.id] <= 0 then
+		data.tnt[tnt.id] = nil
+	end
+	syncTntTools(player)
+	pushState(player)
+
+	local bomb = Instance.new("Part")
+	bomb.Name = "ThrownTNT"
+	bomb.Size = Vector3.new(1.2, 2, 1.2)
+	bomb.Color = Color3.fromRGB(200, 40, 40)
+	bomb.Anchored = true
+	bomb.CanCollide = false
+	bomb.CanQuery = false
+	bomb.CFrame = CFrame.new(root.Position + Vector3.new(0, 2, 0))
+	local sparks = Instance.new("Sparkles")
+	sparks.SparkleColor = tnt.color
+	sparks.Parent = bomb
+	local glow = Instance.new("PointLight")
+	glow.Color = tnt.color
+	glow.Range = 12
+	glow.Parent = bomb
+	bomb.Parent = workspace
+	TweenService:Create(bomb, TweenInfo.new(0.5, Enum.EasingStyle.Quad), { CFrame = CFrame.new(target + Vector3.new(0, 1, 0)) * CFrame.Angles(0, 0, math.rad(90)) }):Play()
+
+	task.delay(1.7, function()
+		bomb:Destroy()
+		local radius = tnt.radius * Config.BLOCK_SIZE
+		local boom = Instance.new("Explosion") -- just for looks: it can't hurt anyone or knock things over
+		boom.BlastPressure = 0
+		boom.BlastRadius = radius
+		boom.DestroyJointRadiusPercent = 0
+		boom.ExplosionType = Enum.ExplosionType.NoCraters
+		boom.Position = target
+		boom.Parent = workspace
+
+		local got, full = 0, false
+		-- Breaking blocks uncovers new ones, so look again a few times
+		for _ = 1, 8 do
+			local blocks = MineGenerator.BlocksInRadius(target, radius)
+			if #blocks == 0 then
+				break
+			end
+			for i, block in ipairs(blocks) do
+				if not boostOn("bottomless") and countItems(data.inventory) >= capacityOf(data) then
+					full = true
+					break
+				end
+				if block.Parent and collectBlock(player, data, block, 1e9, true) then
+					got += 1
+				end
+				if i % 40 == 0 then
+					task.wait() -- big blasts: spread the work out so the game doesn't freeze
+				end
+			end
+			if full then
+				break
+			end
+		end
+		if player.Parent then
+			syncHotbar(player)
+			checkAchievements(player)
+			pushState(player)
+			Notify:FireClient(player, ("💥 %s broke %d blocks!%s"):format(tnt.name, got, if full then " Your backpack is full!" else ""),
+				tnt.color)
+		end
+	end)
+end)
 
 -- SHOP ------------------------------------------------------------------
 Buy.OnServerInvoke = function(player, kind, itemId)
@@ -766,19 +981,24 @@ Buy.OnServerInvoke = function(player, kind, itemId)
 		return false, "Still loading..."
 	end
 
-	if kind == "potion" then
-		local potion = Config.PotionById[itemId]
-		if not potion then
-			return false, "Unknown potion."
+	if kind == "tnt" then
+		local tnt = Config.TntById[itemId]
+		if not tnt then
+			return false, "Unknown TNT."
 		end
-		if data.coins < potion.price then
-			return false, ("You need %d more coins."):format(potion.price - data.coins)
+		if tntLeft(player, tnt.id) <= 0 then
+			return false, ("%s is sold out! The shop restocks every 5 minutes."):format(tnt.name)
 		end
-		data.coins -= potion.price
-		-- a potion you already have gets another 10 minutes added on
-		data.potions[potion.id] = math.max(data.potions[potion.id] or 0, os.time()) + Config.POTION_MINUTES * 60
+		if data.coins < tnt.price then
+			return false, ("You need %s more coins."):format(Config.Short(tnt.price - data.coins))
+		end
+		data.coins -= tnt.price
+		tntBought[player] = tntBought[player] or {}
+		tntBought[player][tnt.id] = (tntBought[player][tnt.id] or 0) + 1
+		data.tnt[tnt.id] = (data.tnt[tnt.id] or 0) + 1
+		syncTntTools(player)
 		pushState(player)
-		return true, ("%s! %s for %d minutes."):format(potion.name, potion.text, math.floor((data.potions[potion.id] - os.time()) / 60 + 0.5))
+		return true, ("💣 You got a %s! It's in your hotbar."):format(tnt.name)
 	end
 
 	local list, field
@@ -786,8 +1006,6 @@ Buy.OnServerInvoke = function(player, kind, itemId)
 		list, field = Config.Pickaxes, "pickaxe"
 	elseif kind == "backpack" then
 		list, field = Config.Backpacks, "backpack"
-	elseif kind == "rebirth" then
-		return rebirth(player, data)
 	else
 		return false, "Unknown item."
 	end
@@ -797,7 +1015,7 @@ Buy.OnServerInvoke = function(player, kind, itemId)
 		return false, "You already have the best one! 🏆"
 	end
 	if data.coins < nextItem.price then
-		return false, ("You need %d more coins."):format(nextItem.price - data.coins)
+		return false, ("You need %s more coins."):format(Config.Short(nextItem.price - data.coins))
 	end
 
 	data.coins -= nextItem.price
@@ -840,16 +1058,26 @@ MarketplaceService.ProcessReceipt = function(receipt)
 	if table.find(data.receipts, receipt.PurchaseId) then
 		return Enum.ProductPurchaseDecision.PurchaseGranted -- already given
 	end
-	local pack = nil
+	local pack, trainingTier = nil, nil
 	for _, candidate in ipairs(Config.CoinPacks) do
 		if candidate.productId ~= 0 and candidate.productId == receipt.ProductId then
 			pack = candidate
 		end
 	end
-	if not pack then
+	for tier, step in ipairs(Config.PowerTraining) do
+		if step.productId ~= 0 and step.productId == receipt.ProductId then
+			trainingTier = tier
+		end
+	end
+	if not pack and not trainingTier then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
-	data.coins += pack.coins
+	if pack then
+		data.coins += pack.coins
+	end
+	if trainingTier then
+		data.trainingTier = math.max(data.trainingTier, trainingTier)
+	end
 	table.insert(data.receipts, receipt.PurchaseId)
 	while #data.receipts > 50 do
 		table.remove(data.receipts, 1)
@@ -858,7 +1086,13 @@ MarketplaceService.ProcessReceipt = function(receipt)
 		return Enum.ProductPurchaseDecision.NotProcessedYet -- couldn't save: Roblox will ask again
 	end
 	pushState(player)
-	Notify:FireClient(player, ("%s: +%d coins! Thank you! 💖"):format(pack.name, pack.coins), Color3.fromRGB(255, 220, 80))
+	if pack then
+		Notify:FireClient(player, ("%s: +%s coins! Thank you! 💖"):format(pack.name, Config.Short(pack.coins)), Color3.fromRGB(255, 220, 80))
+	else
+		local multiplier = Config.TrainingMultiplier(trainingTier)
+		Notify:FireClient(player, ("💪 %dx Power Training! Every lift now gives %dx strength!"):format(multiplier, multiplier), Color3.fromRGB(255, 140, 60))
+		announceInChat(("💪 %s got %dx Power Training!"):format(player.Name, multiplier), Color3.fromRGB(255, 140, 60))
+	end
 	return Enum.ProductPurchaseDecision.PurchaseGranted
 end
 
@@ -951,7 +1185,7 @@ ViewInventory.OnServerInvoke = function(_, targetName)
 		name = target.Name,
 		inventory = data.inventory,
 		rarest = data.rarest,
-		rebirths = data.rebirths,
+		strength = data.strength,
 		bestDepth = data.bestDepth,
 		title = data.title,
 		tradesOn = data.tradesOn,
@@ -1251,6 +1485,38 @@ function ownerActions.fireworks(player)
 	return true, "Fireworks!"
 end
 
+-- 💣 TNT SHOP: the owner picks what's in stock
+function ownerActions.tntStock(_, _, tntId, amount)
+	local tnt = Config.TntById[tntId]
+	amount = math.clamp(math.floor(tonumber(amount) or 0), 0, 99)
+	if not tnt then
+		return false, "Pick a TNT."
+	end
+	tntStock[tnt.id] = if amount > 0 then amount else nil
+	for _, bought in pairs(tntBought) do
+		bought[tnt.id] = nil -- everyone can buy the new amount
+	end
+	pushStateToAll()
+	return true, if amount > 0 then ("%s: %d in stock for everyone."):format(tnt.name, amount) else ("%s removed from the shop."):format(tnt.name)
+end
+
+function ownerActions.tntRestock()
+	setTntStock(rollTntStock())
+	announceTntStock()
+	return true, "TNT shop restocked at random."
+end
+
+function ownerActions.tntStockAll(_, _, amount)
+	amount = math.clamp(math.floor(tonumber(amount) or 5), 1, 99)
+	local stock = {}
+	for _, tnt in ipairs(Config.TNT) do
+		stock[tnt.id] = amount
+	end
+	setTntStock(stock)
+	announceTntStock()
+	return true, ("Every TNT is in stock (%d each)!"):format(amount)
+end
+
 -- 😈 MEGA ADMIN ABUSE: every event at once
 function ownerActions.megaAbuse(player, _, minutes)
 	minutes = eventMinutes(minutes)
@@ -1276,8 +1542,7 @@ task.spawn(function()
 		task.wait(0.5)
 		local eventFast = boostOn("speed")
 		for _, p in ipairs(Players:GetPlayers()) do
-			local pdata = PlayerData.Get(p)
-			local fast = eventFast or (pdata ~= nil and potionOn(pdata, "speed")) -- Speed Rush or a Speed Potion
+			local fast = eventFast
 			local wantSpeed = if fast then starter.CharacterWalkSpeed * 2 else starter.CharacterWalkSpeed
 			local humanoid = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
 			-- a speed of 0 means a cutscene has frozen the player; leave that alone
@@ -1344,7 +1609,7 @@ function ownerActions.give(player, data, oreId, amount, sizeId, mutationId)
 	-- A picked size or mutation pays its bonus coins, just like mining one
 	local size = Config.SizeById[pickedSize(sizeId) or "Medium"]
 	local mutation = Config.MutationById[pickedMutation(mutationId) or ""]
-	local bonus = math.floor(ore.value * (size.multiplier * (if mutation then mutation.multiplier else 1) - 1) * multiplierOf(data)) * amount
+	local bonus = math.floor(ore.value * (size.multiplier * (if mutation then mutation.multiplier else 1) - 1)) * amount
 	if bonus > 0 then
 		data.coins += bonus
 		return true, ("Gave you %d %s (+%d bonus coins)."):format(amount, describeFind(ore, size, mutation), bonus)
@@ -1437,6 +1702,33 @@ GoToSurface.OnServerEvent:Connect(function(player)
 	teleportToSurface(player)
 end)
 
+-- The Sell and Plot buttons at the top of the screen
+GoTo.OnServerEvent:Connect(function(player, where)
+	local clock = os.clock()
+	if lastTeleport[player] and clock - lastTeleport[player] < 2 then
+		return
+	end
+	lastTeleport[player] = clock
+	local character = player.Character
+	if not (character and character:FindFirstChild("HumanoidRootPart")) then
+		return
+	end
+	if where == "sell" then
+		-- landing on the sell pad sells your backpack
+		character:PivotTo(CFrame.new(world.sellPad.Position + Vector3.new(math.random(-2, 2), 4, math.random(-2, 2))))
+	elseif where == "plot" then
+		Training.TeleportHome(player)
+	end
+end)
+
+-- THE TRAINING GROUNDS ----------------------------------------------------------
+Training.Setup(world.trainingPlots, {
+	train = Train,
+	getData = PlayerData.Get,
+	pushState = pushState,
+	checkAchievements = checkAchievements,
+})
+
 -- PLAYERS JOINING AND LEAVING ---------------------------------------------
 local function onPlayerAdded(player)
 	if not Config.IsOwner(player) and Admin.IsBanned(player.UserId) then
@@ -1467,15 +1759,16 @@ local function onPlayerAdded(player)
 	local rarest = Instance.new("StringValue")
 	rarest.Name = "Rarest"
 	rarest.Parent = leaderstats
-	local rebirths = Instance.new("IntValue")
-	rebirths.Name = "Rebirths"
-	rebirths.Parent = leaderstats
+	local strength = Instance.new("IntValue")
+	strength.Name = "Strength"
+	strength.Parent = leaderstats
 	leaderstats.Parent = player
 
 	local function onCharacter(character)
 		character:WaitForChild("Head", 10)
 		player:WaitForChild("Backpack", 10)
 		syncHotbar(player)
+		syncTntTools(player)
 		showTitle(player)
 		pushState(player)
 	end
