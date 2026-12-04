@@ -6,12 +6,16 @@
 --   pearl -> Void Pearl         fang  -> Crystal Aura Fang
 --   tiki  -> Tiki Tiki Funk     trex  -> Crown T-Rex (a dino skull wearing a crown)
 --   disco -> Party Gem (a glittering disco ball)
+--   abyss -> Abyss Gem (a jagged black crystal with a red heart and a watching eye)
 --   and also: crescent, bolt, snowflake, cube, spiral, diamond, leaf, crown,
 --   note, mushroom, rocket
 -- Gems without a shape get a cluster of pointed crystals.
 --
 -- The same shapes are used in the mine, in your hand, on the farm and in the
 -- cutscenes. Each shape is about 4 studs tall, centred on (0, 0, 0).
+--
+-- To look like real gems (not flat glowing plastic), the crystal parts are
+-- clear glass with a little shine, and a soft light glows from deep inside.
 
 local GemShapes = {}
 
@@ -34,7 +38,9 @@ function GemShapes.Build(ore)
 		part.CastShadow = false
 		part.TopSurface = Enum.SurfaceType.Smooth
 		part.BottomSurface = Enum.SurfaceType.Smooth
-		part.Material = Enum.Material.Neon
+		part.Material = Enum.Material.Glass
+		part.Transparency = 0.15
+		part.Reflectance = 0.12
 		part.Color = ore.color
 		for prop, value in pairs(props) do
 			if prop ~= "ClassName" and prop ~= "rainbow" then
@@ -277,6 +283,24 @@ function GemShapes.Build(ore)
 			p({ ClassName = "WedgePart", Size = Vector3.new(0.3, 0.8, 0.45), CFrame = CFrame.new(pos) * CFrame.Angles(0, -a, 0), Color = gold })
 			ball(0.28, pos + Vector3.new(0, 0.5, 0), { Color = Color3.fromHSV(i / 6, 0.7, 1), rainbow = true })
 		end
+	elseif shape == "abyss" then
+		-- The Abyss Gem: jagged black crystals around a deep red heart, with an eye
+		local obsidian = Color3.fromRGB(16, 10, 18)
+		for i = 1, 9 do
+			local spin = i * 0.7
+			local tilt = CFrame.Angles(math.rad(math.sin(i * 1.7) * 38), spin, math.rad(math.cos(i * 1.3) * 38))
+			local length = 1.5 + (i % 3) * 0.55
+			p({ Size = Vector3.new(0.45, length, 0.45), CFrame = tilt * CFrame.new(0, length / 2 - 0.1, 0) * CFrame.Angles(0, math.rad(45), 0),
+				Color = obsidian, Transparency = 0.05, Reflectance = 0.4 })
+			local tip = 0.32
+			p({ Size = Vector3.new(tip, tip, tip), CFrame = tilt * CFrame.new(0, length - 0.1, 0) * CFrame.Angles(math.rad(45), 0, math.rad(45)),
+				Color = obsidian, Transparency = 0.05, Reflectance = 0.4 })
+		end
+		ball(1.7, Vector3.zero, { Color = Color3.fromRGB(150, 0, 20), Material = Enum.Material.Neon, Transparency = 0.15 })
+		-- the eye that watches you
+		ball(0.95, Vector3.new(0, 0.15, -0.75), { Color = Color3.fromRGB(225, 220, 205), Material = Enum.Material.SmoothPlastic, Transparency = 0 })
+		ball(0.5, Vector3.new(0, 0.15, -1.1), { Color = Color3.fromRGB(255, 25, 25), Material = Enum.Material.Neon, Transparency = 0 })
+		ball(0.22, Vector3.new(0, 0.15, -1.3), { Color = Color3.new(0, 0, 0), Material = Enum.Material.SmoothPlastic, Transparency = 0 })
 	else
 		-- A cluster of pointed crystals
 		local crystals = {
@@ -292,6 +316,26 @@ function GemShapes.Build(ore)
 			p({ Size = Vector3.new(w, w, w), CFrame = cf * CFrame.new(0, size.Y / 2, 0) * CFrame.Angles(math.rad(45), 0, math.rad(45)),
 				Color = ore.color:Lerp(WHITE, 0.3) })
 		end
+	end
+
+	-- A soft light deep inside, so the crystal glows from within like a real gem
+	local core = Instance.new("Part")
+	core.Name = "InnerGlow"
+	core.Shape = Enum.PartType.Ball
+	core.Size = Vector3.one * 1.1
+	core.CFrame = CFrame.new()
+	core.Anchored = true
+	core.CanCollide = false
+	core.CanQuery = false
+	core.CanTouch = false
+	core.CastShadow = false
+	core.Material = Enum.Material.Neon
+	core.Transparency = 0.35
+	core.Color = ore.color:Lerp(WHITE, 0.35)
+	core.Parent = model
+	if ore.rainbow then
+		core:SetAttribute("Rainbow", true)
+		table.insert(rainbowParts, core)
 	end
 
 	return model, rainbowParts

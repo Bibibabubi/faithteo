@@ -3,8 +3,11 @@
 -- When you stand next to equipment on YOUR plot, a big "💪 LIFT" button
 -- appears. Tap it (or hold it down) to lift; each lift floats a "+strength"
 -- number. The "Lift" prompts only show on your own plot.
+-- Next to the dumbbell, an "⬆️ Upgrade" button levels it up with coins.
+-- On the left of the screen, "💪 Power Training" opens the Robux boosts.
 
 local Debris = game:GetService("Debris")
+local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,12 +16,18 @@ local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Train = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Train")
+local Buy = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Buy")
 
 local TrainingUI = {}
 
 local player = Players.LocalPlayer
 
--- h = { button, label, getState, onStrength(newStrength), toast(text, color) }
+local function dumbbellGain(state)
+	local level = math.clamp(state.dumbbellLevel or 1, 1, #Config.DumbbellLevels)
+	return Config.DumbbellLevels[level].gain
+end
+
+-- h = { make, round, button, label, getState, onStrength(newStrength), toast(text, color) }
 function TrainingUI.Init(gui, h)
 	local liftButton = h.button(gui, "💪 LIFT", Color3.fromRGB(230, 90, 60), {
 		AnchorPoint = Vector2.new(0.5, 1),
@@ -26,6 +35,16 @@ function TrainingUI.Init(gui, h)
 		Size = UDim2.fromOffset(240, 66),
 		Visible = false,
 	})
+	local upgradeButton = h.button(gui, "⬆️ Upgrade", Color3.fromRGB(60, 170, 90), {
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0.5, 130, 1, -100),
+		Size = UDim2.fromOffset(210, 66),
+		Visible = false,
+	})
+	upgradeButton.Activated:Connect(function()
+		local ok, message = Buy:InvokeServer("dumbbell")
+		h.toast(message, if ok then Color3.fromRGB(120, 235, 140) else Color3.fromRGB(255, 160, 90))
+	end)
 
 	-- The equipment on my plot (found once my plot number is known)
 	local myEquipment = {}
@@ -134,12 +153,28 @@ function TrainingUI.Init(gui, h)
 				liftButton.Text = ("🔒 %s needs %s 💪"):format(equipment.name, Config.Short(equipment.needs))
 				liftButton.BackgroundColor3 = Color3.fromRGB(110, 110, 125)
 			else
-				local gain = equipment.gain * Config.TrainingMultiplier(state.trainingTier)
+				local base = if equipment.id == "dumbbell" then dumbbellGain(state) else equipment.gain
+				local gain = base * Config.TrainingMultiplier(state.trainingTier)
 				liftButton.Text = ("💪 LIFT  +%s"):format(Config.Short(gain))
 				liftButton.BackgroundColor3 = Color3.fromRGB(230, 90, 60)
 			end
 		end
 		liftButton.Visible = nearest ~= nil
+		-- The Upgrade button only shows at the dumbbell
+		local atDumbbell = nearest ~= nil and nearest:GetAttribute("EquipId") == "dumbbell"
+		upgradeButton.Visible = atDumbbell
+		if atDumbbell then
+			local state = h.getState()
+			local level = state.dumbbellLevel or 1
+			local nextLevel = Config.DumbbellLevels[level + 1]
+			if nextLevel then
+				upgradeButton.Text = ("⬆️ Lv %d → %d  💰 %s"):format(level, level + 1, Config.Short(nextLevel.price))
+				upgradeButton.BackgroundColor3 = if state.coins >= nextLevel.price then Color3.fromRGB(60, 170, 90) else Color3.fromRGB(110, 110, 125)
+			else
+				upgradeButton.Text = ("🏆 Lv %d (max)"):format(level)
+				upgradeButton.BackgroundColor3 = Color3.fromRGB(70, 120, 90)
+			end
+		end
 	end
 	local since, sinceScan = 0, 0
 	RunService.Heartbeat:Connect(function(dt)
@@ -176,6 +211,89 @@ function TrainingUI.Init(gui, h)
 	end)
 	liftButton.MouseLeave:Connect(function()
 		holding = false
+	end)
+
+	-- 💪 POWER TRAINING (Robux): a button on the left, above the Owner Menu ---------------
+	local powerButton = h.button(gui, "💪 Power Training", Color3.fromRGB(230, 110, 40), {
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 12, 0.5, -70),
+		Size = UDim2.fromOffset(150, 50),
+	})
+	local window = h.make("Frame", {
+		Name = "PowerTraining",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(760, 250),
+		BackgroundColor3 = Color3.fromRGB(30, 30, 45),
+		Visible = false,
+	}, gui)
+	h.round(window, 16)
+	h.label(window, { Text = "💪 Power Training", Position = UDim2.fromOffset(16, 10), Size = UDim2.new(1, -80, 0, 36) })
+	h.label(window, {
+		Text = "Every lift on your plot gives more strength. Buy them in order; each one replaces the last.",
+		Position = UDim2.fromOffset(16, 46), Size = UDim2.new(1, -32, 0, 20), TextScaled = false, TextSize = 14,
+		Font = Enum.Font.GothamMedium, TextColor3 = Color3.fromRGB(200, 200, 215),
+	})
+	local close = h.button(window, "X", Color3.fromRGB(220, 60, 60), {
+		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 10), Size = UDim2.fromOffset(40, 40),
+	})
+	close.Activated:Connect(function()
+		window.Visible = false
+	end)
+	local tierButtons = {}
+	for tier, step in ipairs(Config.PowerTraining) do
+		local card = h.make("Frame", {
+			Position = UDim2.fromOffset(16 + (tier - 1) * 148, 78),
+			Size = UDim2.fromOffset(138, 156),
+			BackgroundColor3 = Color3.fromRGB(50, 50, 70),
+		}, window)
+		h.round(card)
+		h.make("UIStroke", { Color = Color3.fromRGB(255, 140, 60), Thickness = 2 }, card)
+		h.label(card, { Text = ("%dx"):format(step.multiplier), Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 50),
+			TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = Color3.fromRGB(255, 160, 80) })
+		h.label(card, { Text = "strength per lift", Position = UDim2.fromOffset(8, 60), Size = UDim2.new(1, -16, 0, 20),
+			TextXAlignment = Enum.TextXAlignment.Center, TextScaled = false, TextSize = 13, Font = Enum.Font.GothamMedium,
+			TextColor3 = Color3.fromRGB(220, 220, 235) })
+		local b = h.button(card, ("%d Robux"):format(step.robux), Color3.fromRGB(0, 170, 110), {
+			Position = UDim2.new(0, 8, 1, -46), Size = UDim2.new(1, -16, 0, 38),
+		})
+		b.Activated:Connect(function()
+			local state = h.getState()
+			if state.trainingTier >= tier then
+				h.toast(("You already have %dx Power Training! 💪"):format(Config.TrainingMultiplier(state.trainingTier)), Color3.fromRGB(120, 235, 140))
+			elseif tier > state.trainingTier + 1 then
+				h.toast(("Get %dx Power Training first!"):format(Config.PowerTraining[state.trainingTier + 1].multiplier), Color3.fromRGB(255, 160, 90))
+			elseif step.productId ~= 0 then
+				MarketplaceService:PromptProductPurchase(player, step.productId)
+			end
+		end)
+		tierButtons[tier] = b
+	end
+	local function refreshPower()
+		local state = h.getState()
+		for tier, b in pairs(tierButtons) do
+			if state.trainingTier >= tier then
+				b.Text = "✅ Owned"
+				b.BackgroundColor3 = Color3.fromRGB(70, 120, 90)
+			elseif tier == state.trainingTier + 1 then
+				b.Text = ("%d Robux"):format(Config.PowerTraining[tier].robux)
+				b.BackgroundColor3 = Color3.fromRGB(0, 170, 110)
+			else
+				b.Text = "🔒 Locked"
+				b.BackgroundColor3 = Color3.fromRGB(110, 110, 125)
+			end
+		end
+		powerButton.Text = if state.trainingTier > 0 then ("💪 Power %dx"):format(Config.TrainingMultiplier(state.trainingTier)) else "💪 Power Training"
+	end
+	powerButton.Activated:Connect(function()
+		refreshPower()
+		window.Visible = not window.Visible
+	end)
+	task.spawn(function()
+		while true do
+			refreshPower()
+			task.wait(1)
+		end
 	end)
 
 	-- Pressing E (or tapping the prompt) lifts too

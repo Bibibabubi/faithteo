@@ -45,12 +45,13 @@ Config.Rarities = {
 	{ id = "Funky", color = Color3.fromRGB(255, 200, 60), rainbow = true },
 	{ id = "Primordial", color = Color3.fromRGB(255, 110, 40), rainbow = true },
 	{ id = "Party", color = Color3.fromRGB(255, 90, 220), rainbow = true },
+	{ id = "Abyss", color = Color3.fromRGB(150, 10, 35) },
 }
 
 -- Which cutscene each rarity gets (used for the new gems below)
 Config.CutsceneForRarity = {
 	Rare = "rare", Epic = "epic", Legendary = "legendary", Mythic = "mythic", Secret = "secret",
-	["???"] = "unknown", Qurora = "qurora", Funky = "funky", Primordial = "primordial", Party = "partyrare",
+	["???"] = "unknown", Qurora = "qurora", Funky = "funky", Primordial = "primordial", Party = "partyrare", Abyss = "abyssrare",
 }
 
 -- ORES -----------------------------------------------------------------
@@ -207,6 +208,67 @@ local DEEP_GEMS = {
 	{ "ConfettiCluster", "Confetti Cluster", "Party", { 255, 120, 220 }, "spikes", 490, 0.0001, 150000000, 300, { rainbow = true } },
 	{ "GlowStick", "Glow Stick Shard", "Party", { 120, 255, 120 }, "bolt", 492, 0.00008, 200000000, 320, { rainbow = true } },
 	{ "PartyGem", "Party Gem", "Party", { 255, 255, 255 }, "disco", 495, 0.00003, 1000000000, 400, { size = "Very Big", cutscene = "party" } },
+
+	-- The Abyss update: 60 more gems, getting spookier the deeper you go
+	{ "Jasper", "Jasper", "Uncommon", { 190, 80, 50 }, "spikes", 15, 8, 14, 5 },
+	{ "Opalite", "Opalite", "Uncommon", { 225, 235, 255 }, "pearl", 20, 7.5, 16, 6 },
+	{ "Citrine", "Citrine", "Uncommon", { 250, 200, 60 }, "spikes", 25, 7, 18, 6 },
+	{ "Lapis", "Lapis", "Uncommon", { 40, 70, 190 }, "cube", 30, 7, 20, 6 },
+	{ "Agate", "Agate", "Uncommon", { 200, 140, 110 }, "orb", 35, 6.5, 22, 7 },
+	{ "RoseQuartz", "Rose Quartz", "Uncommon", { 250, 180, 200 }, "heart", 40, 6, 24, 7 },
+	{ "TigerEye", "Tiger Eye", "Rare", { 200, 140, 40 }, "eye", 45, 3.5, 110, 12 },
+	{ "Turquoise", "Turquoise", "Rare", { 60, 210, 200 }, "spikes", 50, 3.4, 120, 12 },
+	{ "Onyx", "Onyx", "Rare", { 30, 30, 35 }, "diamond", 55, 3.2, 130, 13 },
+	{ "Seafoam", "Seafoam Crystal", "Rare", { 140, 240, 210 }, "spikes", 60, 3, 140, 13 },
+	{ "Tanzanite", "Tanzanite", "Rare", { 90, 80, 220 }, "diamond", 65, 3, 150, 14 },
+	{ "Spinel", "Spinel", "Rare", { 230, 40, 90 }, "spikes", 70, 2.8, 160, 14 },
+	{ "Alexandrite", "Alexandrite", "Rare", { 60, 160, 120 }, "diamond", 75, 2.6, 175, 15 },
+	{ "Bloodstone", "Bloodstone", "Epic", { 40, 90, 50 }, "orb", 80, 2, 280, 18 },
+	{ "EmberCrystal", "Ember Crystal", "Epic", { 255, 110, 30 }, "flame", 90, 1.9, 320, 19 },
+	{ "FrostFang", "Frost Fang", "Epic", { 170, 230, 255 }, "fang", 100, 1.8, 360, 20 },
+	{ "ThunderOrb", "Thunder Orb", "Epic", { 255, 240, 90 }, "orb", 110, 1.7, 400, 20 },
+	{ "StarlitLeaf", "Starlit Leaf", "Epic", { 120, 255, 160 }, "leaf", 115, 1.6, 430, 21 },
+	{ "CoralHeart", "Coral Heart", "Epic", { 255, 130, 120 }, "heart", 120, 1.5, 460, 22 },
+	{ "LuckyClover", "Lucky Clover", "Epic", { 60, 220, 90 }, "leaf", 125, 1.5, 500, 22 },
+	{ "SunCrystal", "Sun Crystal", "Legendary", { 255, 210, 80 }, "star", 140, 0.8, 1900, 35 },
+	{ "DragonScale", "Dragon Scale", "Legendary", { 220, 50, 40 }, "diamond", 155, 0.75, 2200, 37 },
+	{ "PhoenixTear", "Phoenix Tear", "Legendary", { 255, 150, 60 }, "pearl", 170, 0.7, 2500, 38 },
+	{ "KrakenInk", "Kraken Ink", "Legendary", { 40, 30, 90 }, "spiral", 185, 0.7, 2700, 40 },
+	{ "CometRing", "Comet Ring", "Legendary", { 160, 220, 255 }, "ring", 200, 0.65, 3000, 41 },
+	{ "NorthernLight", "Northern Light", "Legendary", { 100, 255, 200 }, "snowflake", 215, 0.6, 3300, 43 },
+	{ "CrownShard", "Golden Crown Shard", "Legendary", { 255, 200, 50 }, "crown", 225, 0.6, 3600, 44 },
+	{ "WraithCrystal", "Wraith Crystal", "Mythic", { 200, 220, 230 }, "spikes", 245, 0.2, 12500, 55 },
+	{ "BoneShard", "Bone Shard", "Mythic", { 235, 225, 200 }, "fang", 260, 0.19, 13500, 57 },
+	{ "CursedEye", "Cursed Eye", "Mythic", { 120, 255, 80 }, "eye", 275, 0.18, 15000, 58 },
+	{ "PhantomFlame", "Phantom Flame", "Mythic", { 120, 200, 255 }, "flame", 290, 0.16, 16500, 60 },
+	{ "HollowHeart", "Hollow Heart", "Mythic", { 90, 60, 80 }, "heart", 300, 0.15, 17500, 61 },
+	{ "WitchMoon", "Witch Moon", "Mythic", { 170, 255, 120 }, "crescent", 315, 0.14, 19000, 62 },
+	{ "ShadowPearl", "Shadow Pearl", "Secret", { 50, 30, 70 }, "pearl", 335, 0.04, 58000, 79 },
+	{ "SpiderSilk", "Spider Silk Gem", "Secret", { 230, 230, 240 }, "spiral", 345, 0.038, 62000, 81 },
+	{ "GraveLantern", "Grave Lantern", "Secret", { 120, 255, 170 }, "orb", 355, 0.035, 66000, 83 },
+	{ "RavenFeather", "Raven Feather", "Secret", { 35, 35, 60 }, "leaf", 365, 0.032, 70000, 85 },
+	{ "NightmareFang", "Nightmare Fang", "Secret", { 120, 0, 40 }, "fang", 375, 0.03, 74000, 87 },
+	{ "CrimsonMoon", "Crimson Moon", "Secret", { 200, 20, 30 }, "crescent", 385, 0.028, 78000, 89 },
+	{ "WhisperStone", "Whisper Stone", "???", { 150, 150, 170 }, "cube", 400, 0.009, 220000, 100 },
+	{ "TheWatcher", "The Watcher", "???", { 255, 40, 40 }, "eye", 410, 0.0085, 240000, 102 },
+	{ "LostSoul", "Lost Soul", "???", { 180, 230, 255 }, "orb", 420, 0.008, 255000, 104 },
+	{ "CursedCrown", "Cursed Crown", "???", { 90, 255, 90 }, "crown", 425, 0.0075, 270000, 105 },
+	{ "HauntedBell", "Haunted Bell", "???", { 200, 190, 150 }, "note", 430, 0.007, 285000, 106 },
+	{ "EclipseHeart", "Eclipse Heart", "Qurora", { 40, 20, 60 }, "heart", 445, 0.0024, 1350000, 131 },
+	{ "StarVortex", "Star Vortex", "Qurora", { 150, 110, 255 }, "spiral", 450, 0.0022, 1450000, 133 },
+	{ "TwilightStar", "Twilight Star", "Qurora", { 255, 170, 220 }, "star", 455, 0.002, 1550000, 135 },
+	{ "PrismCore", "Prism Core", "Qurora", { 255, 255, 255 }, "diamond", 458, 0.0019, 1650000, 136, { rainbow = true } },
+	{ "DiscoNote", "Disco Note", "Funky", { 255, 120, 220 }, "note", 462, 0.0009, 6200000, 156, { rainbow = true } },
+	{ "GroovyMushroom", "Groovy Mushroom", "Funky", { 120, 255, 200 }, "mushroom", 466, 0.00085, 6700000, 159, { rainbow = true } },
+	{ "FunkBolt", "Funk Bolt", "Funky", { 255, 230, 60 }, "bolt", 470, 0.0008, 7200000, 161, { rainbow = true } },
+	{ "MammothTusk", "Mammoth Tusk", "Primordial", { 240, 230, 210 }, "fang", 482, 0.00024, 26000000, 212 },
+	{ "SaberTooth", "Saber Tooth", "Primordial", { 250, 245, 230 }, "fang", 486, 0.00022, 28000000, 216 },
+	{ "TrilobiteFossil", "Trilobite Fossil", "Primordial", { 170, 120, 70 }, "spiral", 488, 0.0002, 31000000, 222 },
+	{ "GlitterBomb", "Glitter Bomb", "Party", { 255, 200, 255 }, "spikes", 493, 0.00007, 250000000, 330, { rainbow = true } },
+	{ "AbyssShard", "Abyss Shard", "Abyss", { 110, 10, 30 }, "spikes", 496, 0.00004, 1500000000, 420 },
+	{ "DeepDarkEye", "Deep Dark Eye", "Abyss", { 200, 0, 30 }, "eye", 497, 0.00003, 2000000000, 440 },
+	{ "VoidWraith", "Void Wraith", "Abyss", { 60, 0, 40 }, "spiral", 497, 0.00002, 3000000000, 460 },
+	{ "AbyssGem", "Abyss Gem", "Abyss", { 120, 0, 25 }, "abyss", 498, 0.00001, 5000000000, 500, { size = "Very Big", cutscene = "abyss" } },
 }
 for _, g in ipairs(DEEP_GEMS) do
 	local extras = g[10] or {}
@@ -369,6 +431,20 @@ Config.Training = {
 	{ id = "boulder", name = "Boulder Lift", needs = 15000, gain = 40 },
 	{ id = "tire", name = "Titan Tire", needs = 200000, gain = 300 },
 }
+-- The Dumbbell can be upgraded with coins. Each level gives more strength per lift.
+Config.DumbbellLevels = {
+	{ gain = 1, price = 0, color = Color3.fromRGB(35, 35, 40) },
+	{ gain = 2, price = 300, color = Color3.fromRGB(120, 120, 130) },
+	{ gain = 3, price = 1500, color = Color3.fromRGB(180, 110, 60) },
+	{ gain = 5, price = 6000, color = Color3.fromRGB(200, 205, 215) },
+	{ gain = 8, price = 25000, color = Color3.fromRGB(255, 200, 50) },
+	{ gain = 12, price = 100000, color = Color3.fromRGB(40, 200, 110) },
+	{ gain = 18, price = 400000, color = Color3.fromRGB(50, 110, 255) },
+	{ gain = 25, price = 1500000, color = Color3.fromRGB(230, 30, 60) },
+	{ gain = 35, price = 6000000, color = Color3.fromRGB(170, 70, 255) },
+	{ gain = 50, price = 25000000, color = Color3.fromRGB(80, 240, 255) },
+}
+
 Config.TrainingById = {}
 for _, equipment in ipairs(Config.Training) do
 	Config.TrainingById[equipment.id] = equipment
@@ -452,7 +528,7 @@ Config.FARM_HARVEST_MIN = 2
 Config.FARM_HARVEST_MAX = 3
 Config.GrowSeconds = { -- by rarity: rarer gems take longer to grow
 	Uncommon = 30, Rare = 60, Epic = 90, Legendary = 150,
-	Mythic = 240, Secret = 360, ["???"] = 480, Qurora = 600, Funky = 900, Primordial = 1200, Party = 1500,
+	Mythic = 240, Secret = 360, ["???"] = 480, Qurora = 600, Funky = 900, Primordial = 1200, Party = 1500, Abyss = 1800,
 }
 
 -- ACHIEVEMENTS -------------------------------------------------------------
@@ -488,6 +564,8 @@ Config.Achievements = {
 	{ id = "CrownTRex1", name = "KING OF EVERYTHING", kind = "ore", ore = "CrownTRex", goal = 1, reward = 100000000, title = "👑 T-REX KING 👑" },
 	{ id = "Party1", name = "Let's Party!", kind = "rarity", rarity = "Party", goal = 1, reward = 200000000, title = "🎉 Party Starter" },
 	{ id = "PartyGem1", name = "THE ULTIMATE PARTY", kind = "ore", ore = "PartyGem", goal = 1, reward = 1000000000, title = "🪩 PARTY KING 🪩" },
+	{ id = "Abyss1", name = "Into the Abyss", kind = "rarity", rarity = "Abyss", goal = 1, reward = 2000000000, title = "🕳️ Abyss Walker" },
+	{ id = "AbyssGem1", name = "STARED INTO THE ABYSS", kind = "ore", ore = "AbyssGem", goal = 1, reward = 5000000000, title = "👁️ ABYSS KING 👁️" },
 }
 
 -- Quick lookups ----------------------------------------------------------

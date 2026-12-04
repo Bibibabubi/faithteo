@@ -32,6 +32,11 @@
 -- PARTY GEM, the most overpowered gem, gets a CONCERT: the crowd, a countdown,
 -- then the drop: sweeping spotlights, lasers, disco-ball sparkles, confetti.
 --
+-- ABYSS GEM, the rarest gem of all, gets a HORROR MOVIE: a walk through a
+-- pitch-dark cave with only a flashlight, creepy sounds, something standing in
+-- the dark... and a jumpscare. A warning screen first lets the player choose the
+-- scary version or a calm version (no jumpscares, no screams).
+--
 -- FLASHING LIGHTS SAFETY: before the Crown T-Rex and Party Gem cutscenes, a
 -- warning screen lets the player pick the flashing version or a calm version
 -- (calm is chosen automatically if nobody answers). Even the flashing version
@@ -77,10 +82,163 @@ local TIERS = {
 		flashing = true, subtitle = "THE KING OF EVERY TREASURE THAT HAS EVER EXISTED" },
 	partyrare = { title = "🎉 PARTY FIND! 🎉", color = Color3.fromRGB(255, 90, 220), duration = 8, rays = 34, confetti = 110, sparkles = 400,
 		rainbow = true, dark = true, shake = 0.8, rings = true, beat = true, waves = 3, big = true },
+	abyssrare = { title = "🕳️ ABYSS FIND 🕳️", color = Color3.fromRGB(190, 20, 45), duration = 7, rays = 26, confetti = 30, sparkles = 300,
+		dark = true, shake = 0.7, rings = true, waves = 2, big = true },
+	abyss = { title = "👁️ ABYSS GEM 👁️", color = Color3.fromRGB(210, 0, 35), duration = 14, rays = 40, confetti = 40, sparkles = 900,
+		dark = true, shake = 1.2, rings = true, intro = "abyss", letters = true, waves = 3, big = true,
+		subtitle = "THE RAREST AND MOST TERRIFYING TREASURE IN THE DEEP" },
 	party = { title = "🪩 PARTY GEM 🪩", color = Color3.fromRGB(255, 90, 220), duration = 15, rays = 48, confetti = 140, sparkles = 900,
 		rainbow = true, dark = true, shake = 1, rings = true, intro = "party", letters = true, waves = 6, big = true, beat = true,
 		flashing = true, subtitle = "THE MOST OVERPOWERED TREASURE IN THE GAME. LET'S PARTY!" },
 }
+
+-- SCARY SCENE WARNING ------------------------------------------------------------------
+-- Asked once per play session, like the flashing lights warning.
+local scareChoice = nil -- "scary" or "calm"
+
+local function askAboutScares(gui)
+	if scareChoice then
+		return scareChoice
+	end
+	local screen = Instance.new("Frame")
+	screen.Size = UDim2.fromScale(1, 1)
+	screen.BackgroundColor3 = Color3.new(0, 0, 0)
+	screen.ZIndex = 30
+	screen.Parent = gui
+	local function text(content, y, height, size, color)
+		local t = Instance.new("TextLabel")
+		t.AnchorPoint = Vector2.new(0.5, 0)
+		t.Position = UDim2.new(0.5, 0, 0.5, y)
+		t.Size = UDim2.fromOffset(640, height)
+		t.BackgroundTransparency = 1
+		t.Font = Enum.Font.GothamBold
+		t.TextSize = size
+		t.TextWrapped = true
+		t.TextColor3 = color
+		t.Text = content
+		t.ZIndex = 31
+		t.Parent = screen
+	end
+	text("⚠️ SCARY SCENE WARNING ⚠️", -170, 44, 32, Color3.fromRGB(255, 90, 90))
+	text("This cutscene is a dark, creepy cave with jumpscares and loud screams.\n\nIf you don't like scary things, or you're playing with someone who doesn't, pick the calm version.",
+		-110, 120, 18, Color3.new(1, 1, 1))
+	local chosen = nil
+	local function choice(label, x, color, value)
+		local b = Instance.new("TextButton")
+		b.AnchorPoint = Vector2.new(0.5, 0)
+		b.Position = UDim2.new(0.5, x, 0.5, 40)
+		b.Size = UDim2.fromOffset(280, 56)
+		b.BackgroundColor3 = color
+		b.Font = Enum.Font.FredokaOne
+		b.TextSize = 22
+		b.TextColor3 = Color3.new(1, 1, 1)
+		b.Text = label
+		b.ZIndex = 31
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 12)
+		corner.Parent = b
+		b.Parent = screen
+		b.Activated:Connect(function()
+			chosen = value
+		end)
+	end
+	choice("😌 Calm version (no jumpscares)", -150, Color3.fromRGB(60, 140, 90), "calm")
+	choice("😱 I'm brave, show me!", 150, Color3.fromRGB(170, 30, 40), "scary")
+	text("If you don't choose, the calm version plays in 15 seconds.", 112, 24, 14, Color3.fromRGB(170, 170, 190))
+	local start = os.clock()
+	while not chosen and os.clock() - start < 15 do
+		task.wait(0.05)
+	end
+	screen:Destroy()
+	scareChoice = chosen or "calm"
+	return scareChoice
+end
+
+-- The horror cave's sounds (Roblox's licensed APM Music and Pro Sound Effects libraries)
+local ABYSS_SOUNDS = {
+	drone = 9043359885, -- dark hanging drone
+	drips = 9120505101, -- water trickling in a cave
+	heartbeat = 9043365842,
+	stinger = 9043357191, -- a deep bass drop
+	scream = 9043345728,
+}
+
+-- A tall pale figure standing in the dark, facing `lookAt`
+local function buildFigure(parent, feet, lookAt)
+	local cf = CFrame.lookAt(feet, Vector3.new(lookAt.X, feet.Y, lookAt.Z))
+	local parts = {}
+	local function piece(props, offset)
+		local p = Instance.new("Part")
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.Material = Enum.Material.SmoothPlastic
+		for k, v in pairs(props) do
+			(p :: any)[k] = v
+		end
+		p.CFrame = cf * offset
+		p.Parent = parent
+		table.insert(parts, p)
+		return p
+	end
+	piece({ Size = Vector3.new(1.2, 5.2, 0.7), Color = Color3.fromRGB(22, 20, 24), Material = Enum.Material.Fabric }, CFrame.new(0, 2.9, 0))
+	for _, x in ipairs({ -0.85, 0.85 }) do
+		piece({ Size = Vector3.new(0.32, 4.8, 0.32), Color = Color3.fromRGB(22, 20, 24), Material = Enum.Material.Fabric },
+			CFrame.new(x, 3.1, 0) * CFrame.Angles(0, 0, math.rad(x * 6)))
+	end
+	piece({ Shape = Enum.PartType.Ball, Size = Vector3.one * 1.4, Color = Color3.fromRGB(190, 185, 175) }, CFrame.new(0, 6.2, 0))
+	for _, x in ipairs({ -0.25, 0.25 }) do
+		piece({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.17, Color = Color3.fromRGB(255, 30, 20), Material = Enum.Material.Neon },
+			CFrame.new(x, 6.3, -0.64))
+	end
+	return parts
+end
+
+-- The jumpscare: a pale monster face, placed at `cf` (its face points along cf's look direction)
+local function buildMonster(parent, cf)
+	local rng = Random.new()
+	local function piece(props, offset)
+		local p = Instance.new(props.ClassName or "Part")
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.CastShadow = false
+		p.Material = Enum.Material.SmoothPlastic
+		for k, v in pairs(props) do
+			if k ~= "ClassName" then
+				(p :: any)[k] = v
+			end
+		end
+		p.CFrame = cf * offset
+		p.Parent = parent
+		return p
+	end
+	local skin = Color3.fromRGB(196, 190, 178)
+	local head = piece({ Shape = Enum.PartType.Ball, Size = Vector3.one * 4.6, Color = skin }, CFrame.new())
+	for _, x in ipairs({ -0.85, 0.85 }) do
+		piece({ Shape = Enum.PartType.Ball, Size = Vector3.one * 1.35, Color = Color3.new(0, 0, 0) }, CFrame.new(x, 0.55, -1.75))
+		piece({ Shape = Enum.PartType.Ball, Size = Vector3.one * 0.32, Color = Color3.fromRGB(255, 30, 20), Material = Enum.Material.Neon },
+			CFrame.new(x, 0.55, -2.38))
+	end
+	piece({ Size = Vector3.new(2.3, 1.2, 0.8), Color = Color3.fromRGB(12, 0, 0) }, CFrame.new(0, -1.1, -1.85))
+	for k = -4, 4 do
+		piece({ ClassName = "WedgePart", Size = Vector3.new(0.18, 0.38, 0.2), Color = Color3.fromRGB(235, 228, 205) },
+			CFrame.new(k * 0.24, -0.66, -2.27) * CFrame.Angles(0, 0, math.pi))
+		piece({ ClassName = "WedgePart", Size = Vector3.new(0.18, 0.38, 0.2), Color = Color3.fromRGB(235, 228, 205) },
+			CFrame.new(k * 0.24 + 0.12, -1.54, -2.27))
+	end
+	for _ = 1, 7 do
+		piece({ Size = Vector3.new(0.06, rng:NextNumber(0.6, 1.5), 0.05), Color = Color3.fromRGB(95, 25, 30) },
+			CFrame.new(rng:NextNumber(-1.6, 1.6), rng:NextNumber(0.4, 1.7), -2.02) * CFrame.Angles(0, 0, rng:NextNumber(-1, 1)))
+	end
+	local glow = Instance.new("PointLight")
+	glow.Color = Color3.fromRGB(255, 40, 30)
+	glow.Range = 9
+	glow.Brightness = 2
+	glow.Parent = head
+end
 
 -- FLASHING LIGHTS WARNING ------------------------------------------------------------
 -- Asked once per play session; the answer is remembered until you leave.
@@ -499,6 +657,332 @@ local function run(ore, worldPosition, sizeId, mutationId)
 		tween(shout, 0.4, { TextTransparency = 1 })
 		Debris:AddItem(shout, 0.5)
 		backdrop.BackgroundTransparency = 0.05
+	end
+
+	-- ABYSS GEM ONLY: the horror cave
+	if tier.intro == "abyss" then
+		local scary = askAboutScares(gui) == "scary"
+		local Lighting = game:GetService("Lighting")
+		local SoundService = game:GetService("SoundService")
+		backdrop.BackgroundTransparency = 1
+		blur.Enabled = false
+		local black = Instance.new("Frame")
+		black.Size = UDim2.fromScale(1, 1)
+		black.BackgroundColor3 = Color3.new(0, 0, 0)
+		black.BorderSizePixel = 0
+		black.ZIndex = 25
+		black.Parent = gui
+
+		-- Make the world pitch dark (everything is put back afterwards)
+		local savedLighting = {}
+		for _, prop in ipairs({ "Ambient", "OutdoorAmbient", "Brightness", "ExposureCompensation", "FogStart", "FogEnd", "FogColor", "ClockTime" }) do
+			savedLighting[prop] = (Lighting :: any)[prop]
+		end
+		local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
+		local savedAtmosphere = atmosphere and { atmosphere.Density, atmosphere.Haze, atmosphere.Color, atmosphere.Decay, atmosphere.Glare }
+		Lighting.Ambient = Color3.fromRGB(6, 5, 8)
+		Lighting.OutdoorAmbient = Color3.new(0, 0, 0)
+		Lighting.Brightness = 0
+		Lighting.ExposureCompensation = 0.3
+		Lighting.ClockTime = 0
+		Lighting.FogStart = 0
+		Lighting.FogEnd = 90
+		Lighting.FogColor = Color3.fromRGB(4, 4, 6)
+		if atmosphere then
+			atmosphere.Density = 0.55
+			atmosphere.Haze = 2
+			atmosphere.Color = Color3.fromRGB(10, 10, 14)
+			atmosphere.Decay = Color3.fromRGB(5, 5, 8)
+			atmosphere.Glare = 0
+		end
+		local grade = Instance.new("ColorCorrectionEffect")
+		grade.Saturation = -0.35
+		grade.Contrast = 0.2
+		grade.TintColor = Color3.fromRGB(215, 205, 195)
+		grade.Parent = Lighting
+
+		-- Build the cave, far away from the real world (only on this screen)
+		local ORIGIN = Vector3.new(0, 1500, 4000)
+		local COUNT = 34
+		local cave = Instance.new("Model")
+		cave.Name = "AbyssCave"
+		local rng = Random.new(666)
+		local points = {}
+		for i = 0, COUNT do
+			points[i] = ORIGIN + Vector3.new(math.sin(i * 0.22) * 9, math.sin(i * 0.13) * 2.5, -i * 6)
+		end
+		local function at(t)
+			t = math.clamp(t, 0, COUNT - 0.001)
+			local i = math.floor(t)
+			return points[i]:Lerp(points[i + 1], t - i)
+		end
+		local rockColors = { Color3.fromRGB(58, 52, 48), Color3.fromRGB(46, 42, 40), Color3.fromRGB(70, 62, 55), Color3.fromRGB(38, 36, 38) }
+		local rockMaterials = { Enum.Material.Slate, Enum.Material.Rock, Enum.Material.Basalt }
+		local function rock(props)
+			local p = Instance.new("Part")
+			p.Anchored = true
+			p.CanCollide = false
+			p.CanQuery = false
+			p.CanTouch = false
+			p.TopSurface = Enum.SurfaceType.Smooth
+			p.BottomSurface = Enum.SurfaceType.Smooth
+			p.Material = rockMaterials[rng:NextInteger(1, #rockMaterials)]
+			p.Color = rockColors[rng:NextInteger(1, #rockColors)]
+			for k, v in pairs(props) do
+				(p :: any)[k] = v
+			end
+			p.Parent = cave
+			return p
+		end
+		for i = 0, COUNT - 1 do
+			local frame = CFrame.lookAt(points[i], points[i + 1])
+			-- a ring of rough rocks makes the tunnel walls
+			for k = 0, 9 do
+				local angle = k / 10 * math.pi * 2 + rng:NextNumber(-0.15, 0.15)
+				rock({
+					Size = Vector3.new(rng:NextNumber(5, 9), rng:NextNumber(5, 8), rng:NextNumber(6, 9)),
+					CFrame = frame * CFrame.Angles(0, 0, angle) * CFrame.new(0, rng:NextNumber(7.5, 9.5), 0)
+						* CFrame.Angles(rng:NextNumber(-0.4, 0.4), rng:NextNumber(-0.4, 0.4), rng:NextNumber(-0.4, 0.4)),
+				})
+			end
+			rock({ Size = Vector3.new(12, 1, 6.5), CFrame = frame * CFrame.new(0, -5.2, -3), Material = Enum.Material.Ground,
+				Color = Color3.fromRGB(45, 38, 32) })
+			if i % 3 == 1 then -- stalactites hanging from the roof
+				for _ = 1, 2 do
+					local length = rng:NextNumber(1.5, 3.5)
+					rock({ Size = Vector3.new(0.6, length, 0.6),
+						CFrame = frame * CFrame.new(rng:NextNumber(-3, 3), 6 - length / 2, rng:NextNumber(-3, 0)) * CFrame.Angles(0, math.rad(45), 0) })
+				end
+			end
+			if i % 5 == 2 then -- a still, dark puddle
+				rock({ Size = Vector3.new(4, 0.1, 3), CFrame = frame * CFrame.new(rng:NextNumber(-2, 2), -4.65, -3),
+					Material = Enum.Material.Glass, Transparency = 0.2, Reflectance = 0.5, Color = Color3.fromRGB(20, 25, 35) })
+			end
+			if i % 4 == 0 then -- water dripping from the roof
+				local dripper = rock({ Size = Vector3.one * 0.2, Transparency = 1, CFrame = frame * CFrame.new(rng:NextNumber(-2, 2), 5, -3) })
+				local drip = Instance.new("ParticleEmitter")
+				drip.Size = NumberSequence.new(0.08)
+				drip.Speed = NumberRange.new(0)
+				drip.Acceleration = Vector3.new(0, -40, 0)
+				drip.Rate = 0.8
+				drip.Lifetime = NumberRange.new(0.6, 0.9)
+				drip.Color = ColorSequence.new(Color3.fromRGB(170, 200, 230))
+				drip.Transparency = NumberSequence.new(0.3)
+				drip.LightEmission = 0.3
+				drip.Parent = dripper
+			end
+		end
+		-- The chamber at the end, where the gem waits
+		local chamberCentre = points[COUNT] + Vector3.new(0, 0, -10)
+		for _ = 1, 26 do
+			local dir = Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(-1, 1), rng:NextNumber(-1, 1)).Unit
+			if dir.Z < 0.6 then -- leave the tunnel mouth open
+				rock({ Size = Vector3.one * 10 * rng:NextNumber(0.8, 1.3),
+					CFrame = CFrame.new(chamberCentre + dir * 17) * CFrame.Angles(rng:NextNumber(0, 6), rng:NextNumber(0, 6), rng:NextNumber(0, 6)) })
+			end
+		end
+		cave.Parent = workspace
+		local gemModel = GemShapes.Build(ore)
+		gemModel:ScaleTo(1.8)
+		gemModel:PivotTo(CFrame.new(chamberCentre))
+		gemModel.Parent = cave
+		local gemLight = Instance.new("PointLight")
+		gemLight.Color = Color3.fromRGB(255, 20, 40)
+		gemLight.Range = 30
+		gemLight.Brightness = 3
+		gemLight.Parent = gemModel.PrimaryPart
+
+		-- The flashlight you're holding, with dust floating in its beam
+		local lamp = rock({ Size = Vector3.one * 0.2, Transparency = 1 })
+		local beam = Instance.new("SpotLight")
+		beam.Angle = 60
+		beam.Range = 55
+		beam.Brightness = 3.2
+		beam.Color = Color3.fromRGB(255, 236, 205)
+		beam.Shadows = true
+		beam.Face = Enum.NormalId.Front
+		beam.Parent = lamp
+		local fill = Instance.new("PointLight")
+		fill.Range = 9
+		fill.Brightness = 0.4
+		fill.Color = Color3.fromRGB(255, 230, 200)
+		fill.Parent = lamp
+		local dust = Instance.new("ParticleEmitter")
+		dust.Size = NumberSequence.new(0.06, 0.12)
+		dust.Lifetime = NumberRange.new(3, 5)
+		dust.Rate = 25
+		dust.Speed = NumberRange.new(0.3, 1.2)
+		dust.SpreadAngle = Vector2.new(60, 60)
+		dust.Transparency = NumberSequence.new(0.5)
+		dust.LightEmission = 0.5
+		dust.Color = ColorSequence.new(Color3.fromRGB(255, 240, 220))
+		dust.EmissionDirection = Enum.NormalId.Front
+		dust.Parent = lamp
+
+		-- Sounds
+		local sounds = {}
+		local function sound(name, volume, looped)
+			local s = Instance.new("Sound")
+			s.SoundId = "rbxassetid://" .. ABYSS_SOUNDS[name]
+			s.Volume = volume
+			s.Looped = looped or false
+			s.Parent = SoundService
+			table.insert(sounds, s)
+			return s
+		end
+		sound("drone", 0.6, true):Play()
+		sound("drips", 0.5, true):Play()
+		local heartbeat = sound("heartbeat", 0, true)
+		heartbeat:Play()
+
+		-- The camera walks slowly down the tunnel, bobbing like footsteps
+		local savedCameraType = camera.CameraType
+		camera.CameraType = Enum.CameraType.Scriptable
+		camera.FieldOfView = 68
+		local progress, speed, turn = 0, 2.6, 0
+		local override = nil -- a fixed camera CFrame (for the ending)
+		local walkStart = os.clock()
+		RunService:BindToRenderStep("AbyssCamera", Enum.RenderPriority.Camera.Value, function(dt)
+			progress = math.min(progress + dt * speed, COUNT - 1.5)
+			local t = os.clock() - walkStart
+			local bob = Vector3.new(math.sin(t * 3.4) * 0.12, math.abs(math.sin(t * 3.4)) * 0.18, 0)
+			local cf = CFrame.lookAt(at(progress) + bob, at(progress + 1.6) + Vector3.new(math.sin(t * 0.7) * 0.6, math.sin(t * 0.9) * 0.3, 0))
+				* CFrame.Angles(0, turn, 0)
+			if override then
+				cf = override
+			end
+			camera.CFrame = cf
+			lamp.CFrame = cf * CFrame.new(0.4, -0.3, 0)
+		end)
+
+		local function whisper(content, seconds)
+			local l, scale = label(gui, {
+				Text = content, TextColor3 = Color3.fromRGB(205, 195, 185), ZIndex = 12,
+				Position = UDim2.fromScale(0.5, 0.8), Size = UDim2.fromOffset(720, 40), Font = Enum.Font.Garamond,
+			})
+			scale.Scale = 1
+			l.TextTransparency = 1
+			tween(l, 0.8, { TextTransparency = 0.1 })
+			task.delay(seconds, function()
+				tween(l, 0.8, { TextTransparency = 1 })
+				Debris:AddItem(l, 1)
+			end)
+		end
+
+		tween(black, 1.6, { BackgroundTransparency = 1 })
+		whisper(if scary then "You hear something breathing in the dark..." else "Something glitters far below...", 2.6)
+		task.wait(3.2)
+		heartbeat.Volume = 0.35
+
+		-- Something is standing at the edge of the light...
+		local feet = at(progress + 7) - Vector3.new(0, 4.6, 0)
+		local figure = buildFigure(cave, feet, camera.CFrame.Position)
+		if scary then
+			sound("stinger", 0.9):Play()
+			speed = 0.9
+			task.wait(1.4)
+			-- the flashlight cuts out (slowly enough to be safe: under 3 changes a second)
+			beam.Enabled = false
+			fill.Enabled = false
+			task.wait(0.45)
+			for _, part in ipairs(figure) do
+				part:Destroy()
+			end
+			beam.Enabled = true
+			fill.Enabled = true
+			task.wait(0.45)
+			beam.Enabled = false
+			task.wait(0.5)
+			beam.Enabled = true
+			speed = 2
+			heartbeat.Volume = 0.8
+			whisper("Don't turn around...", 2.2)
+			task.wait(2.6)
+			whisper("...it's right behind you.", 1.4)
+			task.wait(1.3)
+			-- JUMPSCARE
+			speed = 0
+			local here = camera.CFrame
+			buildMonster(cave, CFrame.lookAt(here.Position - here.LookVector * 3.4, here.Position))
+			sound("scream", 1):Play()
+			local turnStart = os.clock()
+			while os.clock() - turnStart < 0.3 do
+				turn = math.pi * math.clamp((os.clock() - turnStart) / 0.3, 0, 1)
+				task.wait()
+			end
+			turn = math.pi
+			shake = 3.5
+			camera.FieldOfView = 55
+			local red = Instance.new("Frame")
+			red.Size = UDim2.fromScale(1, 1)
+			red.BackgroundColor3 = Color3.fromRGB(140, 0, 0)
+			red.BackgroundTransparency = 0.45
+			red.BorderSizePixel = 0
+			red.ZIndex = 11
+			red.Parent = gui
+			tween(red, 0.9, { BackgroundTransparency = 1 })
+			task.wait(1.1)
+			black.BackgroundTransparency = 0
+			shake = 0
+			for _, s in ipairs(sounds) do
+				s:Stop()
+			end
+			task.wait(1)
+		else
+			-- calm version: it just fades back into the dark
+			whisper("Something is watching from the dark...", 2.4)
+			for _, part in ipairs(figure) do
+				tween(part, 2.2, { Transparency = 1 })
+			end
+			task.wait(3.4)
+			heartbeat.Volume = 0.5
+			speed = 2.2
+			task.wait(2)
+			tween(black, 0.8, { BackgroundTransparency = 0 })
+			task.wait(0.9)
+		end
+
+		-- The chamber: the Abyss Gem floats in a red glow
+		for _, s in ipairs(sounds) do
+			s:Stop()
+		end
+		sound("drone", 0.5, true):Play()
+		local from = points[COUNT - 1] + Vector3.new(0, 0.5, 0)
+		local to = chamberCentre + Vector3.new(0, 1, 7)
+		override = CFrame.lookAt(from, chamberCentre)
+		tween(black, 1.2, { BackgroundTransparency = 1 })
+		whisper("You found it...", 2.6)
+		local pushStart = os.clock()
+		while os.clock() - pushStart < 3.2 do
+			local a = (os.clock() - pushStart) / 3.2
+			a = a * a * (3 - 2 * a)
+			override = CFrame.lookAt(from:Lerp(to, a), chamberCentre)
+			gemLight.Brightness = 2.5 + math.sin(os.clock() * 4) * 1.2
+			gemModel:PivotTo(CFrame.new(chamberCentre + Vector3.new(0, math.sin(os.clock() * 1.5) * 0.4, 0)) * CFrame.Angles(0, os.clock() * 0.6, 0))
+			task.wait()
+		end
+		tween(black, 0.6, { BackgroundTransparency = 0 })
+		task.wait(0.7)
+
+		-- Put everything back the way it was
+		RunService:UnbindFromRenderStep("AbyssCamera")
+		camera.CameraType = savedCameraType
+		for _, s in ipairs(sounds) do
+			s:Destroy()
+		end
+		cave:Destroy()
+		grade:Destroy()
+		for prop, value in pairs(savedLighting) do
+			(Lighting :: any)[prop] = value
+		end
+		if atmosphere and savedAtmosphere then
+			atmosphere.Density, atmosphere.Haze, atmosphere.Color, atmosphere.Decay, atmosphere.Glare = table.unpack(savedAtmosphere)
+		end
+		blur.Enabled = true
+		camera.FieldOfView = startFov - 12
+		backdrop.BackgroundTransparency = 0.05
+		tween(black, 0.6, { BackgroundTransparency = 1 })
+		Debris:AddItem(black, 0.7)
 	end
 
 	-- CROWN T-REX ONLY: the movie

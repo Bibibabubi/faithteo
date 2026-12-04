@@ -4,7 +4,8 @@
 --   💣 TNT:        the TNT shop. Its stock changes every 5 minutes.
 --   ⛏️ PICKAXES:   every pickaxe on display, spinning in 3D. Buy them in order.
 --   🎒 BAGS:       every backpack, also bought in order.
---   💎 ROBUX SHOP: the Supreme Starlight Pickaxe, coin packs and Power Training.
+--   💎 ROBUX SHOP: the Supreme Starlight Pickaxe and coin packs.
+--   (Power Training has its own button on the left; see TrainingUI.)
 -- The server checks every purchase; this file only shows things and asks.
 
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -330,38 +331,7 @@ function ShopUI.Create(gui, h)
 		end)
 	end
 
-	-- Power Training: multiplies the strength from every lift. Bought in order.
-	label(robuxPage, {
-		Text = "💪 Power Training: every lift on your plot gives more strength",
-		Position = UDim2.fromOffset(2, 334),
-		Size = UDim2.new(1, -12, 0, 26),
-	})
-	local trainingButtons = {}
-	for tier, step in ipairs(Config.PowerTraining) do
-		local c = card(robuxPage, 10 + tier)
-		c.Position = UDim2.fromOffset(2 + (tier - 1) * 144, 366)
-		c.Size = UDim2.fromOffset(136, 120)
-		make("UIStroke", { Color = Color3.fromRGB(255, 140, 60), Thickness = 2 }, c)
-		text(c, ("%dx"):format(step.multiplier), 6, 40, 34, Color3.fromRGB(255, 160, 80))
-		text(c, "strength per lift", 46, 18, 12, Color3.fromRGB(220, 220, 235), Enum.Font.GothamMedium)
-		local b = button(c, ("%d Robux"):format(step.robux), ROBUX_GREEN, { Position = UDim2.new(0, 8, 1, -42), Size = UDim2.new(1, -16, 0, 34) })
-		b.Activated:Connect(function()
-			if not state then
-				return
-			end
-			if state.trainingTier >= tier then
-				say(("You already have %dx Power Training! 💪"):format(Config.TrainingMultiplier(state.trainingTier)), true)
-			elseif tier > state.trainingTier + 1 then
-				say(("Get %dx Power Training first!"):format(Config.PowerTraining[state.trainingTier + 1].multiplier), false)
-			elseif step.productId == 0 then
-				say("Power Training is coming soon!", false)
-			else
-				MarketplaceService:PromptProductPurchase(player, step.productId)
-			end
-		end)
-		trainingButtons[tier] = b
-	end
-	make("Frame", { Position = UDim2.fromOffset(0, 490), Size = UDim2.fromOffset(10, 10), BackgroundTransparency = 1 }, robuxPage)
+
 
 	-- UPDATE EVERYTHING FROM THE LATEST STATE ------------------------------------------------
 	local function setButton(b, words, color)
@@ -418,16 +388,6 @@ function ShopUI.Create(gui, h)
 			end
 		end
 
-		for tier, b in pairs(trainingButtons) do
-			local step = Config.PowerTraining[tier]
-			if state.trainingTier >= tier then
-				setButton(b, "✅ Owned", OWNED)
-			elseif tier == state.trainingTier + 1 then
-				setButton(b, ("%d Robux"):format(step.robux), ROBUX_GREEN)
-			else
-				setButton(b, "🔒 Locked", GREY)
-			end
-		end
 	end
 
 	showTab("tnt")

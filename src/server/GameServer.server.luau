@@ -214,6 +214,7 @@ local function pushState(player)
 		backpack = data.backpack,
 		strength = data.strength,
 		trainingTier = data.trainingTier,
+		dumbbellLevel = data.dumbbellLevel,
 		plot = player:GetAttribute("Plot"),
 		tnt = data.tnt,
 		tntStock = tntStockFor(player),
@@ -979,6 +980,21 @@ Buy.OnServerInvoke = function(player, kind, itemId)
 	local data = PlayerData.Get(player)
 	if not data then
 		return false, "Still loading..."
+	end
+
+	if kind == "dumbbell" then
+		local nextLevel = Config.DumbbellLevels[(data.dumbbellLevel or 1) + 1]
+		if not nextLevel then
+			return false, "Your Dumbbell is already max level! 🏆"
+		end
+		if data.coins < nextLevel.price then
+			return false, ("You need %s more coins."):format(Config.Short(nextLevel.price - data.coins))
+		end
+		data.coins -= nextLevel.price
+		data.dumbbellLevel = (data.dumbbellLevel or 1) + 1
+		Training.UpdateDumbbell(player)
+		pushState(player)
+		return true, ("💪 Dumbbell upgraded to Level %d! +%s strength per lift."):format(data.dumbbellLevel, Config.Short(nextLevel.gain))
 	end
 
 	if kind == "tnt" then
@@ -1769,6 +1785,7 @@ local function onPlayerAdded(player)
 		player:WaitForChild("Backpack", 10)
 		syncHotbar(player)
 		syncTntTools(player)
+		Training.UpdateDumbbell(player)
 		showTitle(player)
 		pushState(player)
 	end

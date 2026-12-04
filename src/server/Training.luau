@@ -6,6 +6,8 @@
 --
 -- Bigger equipment needs more strength before you can lift it, and gives more
 -- strength per lift. Power Training (bought with Robux) multiplies every lift.
+-- The Dumbbell can be upgraded with coins (10 levels); it grows and changes
+-- colour on your plot as you upgrade it.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -18,9 +20,42 @@ local plots = {}
 local owners = {} -- plot index -> player
 local plotOf = {} -- player -> plot index
 
+local getData = nil -- set in Setup
+
 local function updateSign(index)
 	local owner = owners[index]
 	plots[index].sign.Text = if owner then ("%s's Gym\n💪"):format(owner.DisplayName) else ("Plot %d\nFree"):format(index)
+end
+
+-- Makes the dumbbell on a plot match its level: bigger weights, new colour, new label.
+local function updateDumbbell(index)
+	local owner = owners[index]
+	local data = owner and getData and getData(owner)
+	local level = math.clamp(if data then data.dumbbellLevel or 1 else 1, 1, #Config.DumbbellLevels)
+	local info = Config.DumbbellLevels[level]
+	local rack = plots[index].equipment.dumbbell
+	for _, piece in ipairs(rack.Parent:GetChildren()) do
+		if piece.Name == "Weight" then
+			local size = 1.1 + (level - 1) * 0.13
+			piece.Size = Vector3.new(0.4 + (level - 1) * 0.04, size, size)
+			piece.Color = info.color
+			piece.Material = if level >= 5 then Enum.Material.Neon elseif level >= 2 then Enum.Material.Metal else Enum.Material.SmoothPlastic
+		end
+	end
+	local tag = rack:FindFirstChildOfClass("BillboardGui")
+	local text = tag and tag:FindFirstChildOfClass("TextLabel")
+	if text then
+		text.Text = ("Dumbbell Lv %d\n💪 +%s per lift"):format(level, Config.Short(info.gain))
+	end
+	local prompt = rack:FindFirstChild("LiftPrompt")
+	if prompt then
+		prompt.ObjectText = ("Dumbbell Lv %d"):format(level)
+	end
+end
+Training.UpdateDumbbell = function(player)
+	if plotOf[player] then
+		updateDumbbell(plotOf[player])
+	end
 end
 
 local function claim(player)
@@ -33,6 +68,7 @@ local function claim(player)
 			plotOf[player] = index
 			player:SetAttribute("Plot", index)
 			updateSign(index)
+			updateDumbbell(index)
 			return
 		end
 	end
@@ -44,6 +80,7 @@ local function release(player)
 		owners[index] = nil
 		plotOf[player] = nil
 		updateSign(index)
+		updateDumbbell(index)
 	end
 end
 
@@ -66,6 +103,7 @@ end
 -- }
 function Training.Setup(trainingPlots, api)
 	plots = trainingPlots
+	getData = api.getData
 	Players.PlayerAdded:Connect(claim)
 	Players.PlayerRemoving:Connect(release)
 	for _, player in ipairs(Players:GetPlayers()) do
@@ -102,7 +140,11 @@ function Training.Setup(trainingPlots, api)
 		end
 		lastLift[player] = now
 
-		local gain = equipment.gain * Config.TrainingMultiplier(data.trainingTier)
+		local base = equipment.gain
+		if equipment.id == "dumbbell" then
+			base = Config.DumbbellLevels[math.clamp(data.dumbbellLevel or 1, 1, #Config.DumbbellLevels)].gain
+		end
+		local gain = base * Config.TrainingMultiplier(data.trainingTier)
 		data.strength += gain
 		api.checkAchievements(player)
 		-- Send the full update at most once a second (lifting is fast)

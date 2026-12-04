@@ -38,6 +38,7 @@ local function newData()
 		harvests = 0, -- how many times you've harvested on the farm
 		strength = 0, -- from training on your plot; makes you dig harder
 		trainingTier = 0, -- Power Training bought with Robux (0 = none, 1 = 2x ... 5 = 10x)
+		dumbbellLevel = 1, -- upgraded with coins on your training plot
 		tnt = {}, -- TNT you own, e.g. { Common = 3, Rare = 1 }
 		tradesOn = true, -- can other players send you trade requests?
 		mutations = 0, -- how many mutated ores you've found

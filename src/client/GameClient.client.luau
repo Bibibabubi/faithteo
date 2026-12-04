@@ -173,10 +173,10 @@ local robuxButton = button(buttonColumn, "💎 Robux Shop", Color3.fromRGB(0, 17
 local statsButton = button(buttonColumn, "📊 Stats", Color3.fromRGB(150, 90, 230), { Size = UDim2.fromOffset(130, 44), LayoutOrder = 2 })
 local surfaceButton = button(buttonColumn, "⬆️ Surface", Color3.fromRGB(70, 140, 240), { Size = UDim2.fromOffset(130, 44), LayoutOrder = 5 })
 
--- Money (bottom-left), with your strength just above it
+-- Money (bottom-left, raised above the phone joystick), with your strength just above it
 local moneyPanel = make("Frame", {
 	AnchorPoint = Vector2.new(0, 1),
-	Position = UDim2.new(0, 12, 1, -12),
+	Position = UDim2.new(0, 12, 1, -150),
 	Size = UDim2.fromOffset(230, 86),
 	BackgroundColor3 = PANEL_COLOR,
 	BackgroundTransparency = 0.2,
@@ -510,12 +510,12 @@ local function animateCoins(target)
 	if gained > 0 then
 		local plus = label(gui, {
 			Text = "+" .. formatNumber(gained),
-			Position = UDim2.new(0, 252, 1, -60),
+			Position = UDim2.new(0, 252, 1, -198),
 			Size = UDim2.fromOffset(200, 28),
 			TextColor3 = Color3.fromRGB(255, 220, 90),
 			TextStrokeTransparency = 0.2,
 		})
-		TweenService:Create(plus, TweenInfo.new(1.2), { Position = UDim2.new(0, 252, 1, -100), TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+		TweenService:Create(plus, TweenInfo.new(1.2), { Position = UDim2.new(0, 252, 1, -238), TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
 		Debris:AddItem(plus, 1.3)
 	end
 end
@@ -626,6 +626,8 @@ Effects.Init({ showBanner = showBanner })
 
 -- The LIFT button at your plot's training equipment
 TrainingUI.Init(gui, {
+	make = make,
+	round = round,
 	button = button,
 	label = label,
 	getState = function()
